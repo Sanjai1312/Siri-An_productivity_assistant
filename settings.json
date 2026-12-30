@@ -1,0 +1,9 @@
+{
+ "provider":"local","local_mode":"3b","speed_mode":true,"auto_gpu_7b":true,"auto_gpu_12b":true,"gpu_layers_3b":99,"gpu_spare_mb":300,"local_12b":"","gpu_layers_12b":14,"context_tokens_12b":16384,"gemini_model":"gemini-helium","groq_model":"openai/gpt-oss-20b","model":"","compatible_url":"http://127.0.0.1:11434/v1",
+ "vision":true,"microphone":-1,"phrase":"hey siri","owner_only":false,"follow_seconds":9,
+ "local_asr":"whisper","tinyasr_dir":"","tinyasr_language":"auto","preferred_languages":["en","ta","hi"],"whisper":"base.en","device":"cpu","speech":"local","language":"en","speak":true,"rate":1,"volume":85,
+ "browser":"opera_gx","regular_gx":true,"music":"youtube","city":"","roots":["~/Desktop","~/Documents","~/Downloads","~/OneDrive/Documents"],
+ "auto_approve":false,"history":false,"retention_days":14,"disabled":[],"confirm":[],"timeout":180,"retries":1,
+ "rewards":{"success":1,"retry":-0.3,"failure":-1,"cancel":-0.5,"positive":3,"negative":-4},
+ "servers":{"nova":{"builtin":true}},"apis":{}
+}

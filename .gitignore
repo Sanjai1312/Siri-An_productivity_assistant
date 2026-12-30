@@ -1,0 +1,25 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+.ruff_cache/
+*.log
+*.db
+*.wav
+before-*-backup.zip
+
+# Local data and generated artifacts
+.env.*
+!.env.example
+*.db-*
+*.sqlite*
+*.gguf
+*.onnx
+*.pcm
+*.pem
+*.key
+client_secret*.json
+credentials.json
+token.json
+/Claude outputs/
+/siri-chat-preview.png
