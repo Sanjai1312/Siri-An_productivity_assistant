@@ -1,10 +1,16 @@
 # Architecture
 
-main.py owns the Qt event loop. The dashboard queues one task at a time for an STA worker, which owns Agent, SQLite and synchronous Playwright. Qt signals carry plan, state, progress and approval prompts. The worker checks a cancellation flag and deadline while waiting for user decisions. Voice input and SAPI output run separately.
+[![Siri architecture showing the task queue, agent, permission checks, model router, memory, tools and response signals](docs/architecture.png)](docs/architecture.png)
 
-voice.py uses a local Vosk grammar, 16 kHz mono capture, amplitude endpoint detection, Whisper voice activity filtering and optional cloud transcription. Speech suppresses recognition. An incrementing counter rejects stale transcription results after stop.
+[View full size](docs/architecture.png)
 
-agent.py routes simple commands directly, otherwise requests JSON from brain.py. The local model loads lazily on a random authenticated loopback port. The planner receives the registry signatures, limited memory and recent context. A plan contains at most 12 positional calls. Signature checks run before dispatch. The policy checks disabled tools and approvals, then records outcomes. Invalid model plans can be regenerated once. Only selected read operations retry transient OS errors. No automatic send retries.
+## Request flow
+
+main.py owns the Qt event loop. The dashboard queues one task at a time for an STA worker, which owns Agent, SQLite and synchronous Playwright. Qt signals carry plan, state, progress and approval prompts. The worker checks a cancellation flag and deadline while waiting for user decisions. Voice input and SAPI or eSpeak NG output run separately.
+
+voice.py uses a local Vosk grammar, 16 kHz mono capture, amplitude endpoint detection, local Whisper or TinyASR transcription and optional cloud transcription. Speech suppresses recognition. An incrementing counter rejects stale transcription results after stop.
+
+agent.py routes simple commands directly. For conversation it calls brain.py for an answer. For model-planned actions it requests structured JSON. The local model loads lazily on a random authenticated loopback port. The planner receives the registry signatures, limited memory and recent context. A plan contains at most 12 positional calls. Signature checks run before dispatch. The policy checks disabled tools and approvals, then records outcomes. Invalid model plans can be regenerated once. Only selected read operations retry transient OS errors. No automatic send retries.
 
 browser.py manages a dedicated persistent browser, accessible selectors and bounded page observation. The browse tool can propose up to six actions with new accessibility snapshots. It checks a literal excerpt for reported evidence and flags the goal for review. desktop.py uses native Win32, UI Automation and optional vision. perception.py combines Windows OCR and local SmolVLM. Window-relative coordinates are translated to the virtual desktop. OCR clicks require an exact label, fresh capture, unchanged region and window ownership. Model descriptions never supply click coordinates. workflows.py checks arithmetic against the Calculator accessibility result and supports a five-action loop over uniquely named controls with an explicit final text check. Changed pixels provide weak evidence only.
 

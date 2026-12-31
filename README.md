@@ -7,6 +7,7 @@
   <a href="#try-it">Try it</a> &nbsp; · &nbsp;
   <a href="#voice-and-languages">Voice</a> &nbsp; · &nbsp;
   <a href="#local-models">Models</a> &nbsp; · &nbsp;
+  <a href="#how-it-works">Architecture</a> &nbsp; · &nbsp;
   <a href="USER_GUIDE.md">User guide</a> &nbsp; · &nbsp;
   <a href="TROUBLESHOOTING.md">Troubleshooting</a>
 </p>
@@ -98,6 +99,14 @@ See [integration setup](INTEGRATIONS.md) for Vulkan, provider options and model 
 - **Stored locally.** Siri keeps settings, indexes, activity and saved chats under `%LOCALAPPDATA%\NOVA`. Windows DPAPI protects saved chat titles and messages. Other records, including file indexes, may contain readable text.
 - **Connected services.** Weather, websites and integrations use the network. Configuring cloud speech or a cloud model can send audio or prompt content to that provider. Keep credentials outside the repository.
 - **In the background.** Closing the window leaves Siri in the tray. Choose **Quit Siri** to exit. After pulling changes, use **Restart Siri** to load the update.
+
+## How it works
+
+[![Siri architecture showing the task queue, agent, permission checks, model router, memory, tools and response signals](docs/architecture.png)](docs/architecture.png)
+
+A typed message or voice transcript enters the same task queue. The agent can handle a direct command, request an answer, or ask a model for a plan. Before a tool runs, the agent checks the plan and the applicable permissions. Results flow back to the dashboard as progress updates, text and optional speech.
+
+[Open the full diagram](docs/architecture.png) / [Explore the architecture](ARCHITECTURE.md)
 
 ## Project guide
 
