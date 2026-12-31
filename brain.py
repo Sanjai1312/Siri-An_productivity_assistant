@@ -795,7 +795,7 @@ class Brain:
                     break
         raise ValueError("Local answer stream interrupted")
 
-    def answer(self, text):
+    def answer(self, text, *, guidance="", revision="", defer_speech=False):
         detailed = detailed_request(text) or chosen_model(self.a.c) == "12b"
         instructions = (
             "Give a clear explanation at the requested level of detail. Check calculations and state important assumptions. "
@@ -859,10 +859,18 @@ class Brain:
                     else answer,
                 }
             )
+        if guidance:
+            system += "\nReview guidance: " + guidance
+        if revision:
+            recent.append({"user": text, "assistant": revision})
         prompt = self.conversation(recent, text)
         # Always stream locally so Stop works. Speak the pieces only for voice requests.
-        speak = getattr(self.a, "stream_answer", False) and all(
-            "answer" not in self.a.c.get(k, ()) for k in ("confirm", "disabled")
+        speak = (
+            not defer_speech
+            and getattr(self.a, "stream_answer", False)
+            and all(
+                "answer" not in self.a.c.get(k, ()) for k in ("confirm", "disabled")
+            )
         )
         return self.ask(
             system, prompt, stream=True, speak=speak, chat=(recent, text, coding)

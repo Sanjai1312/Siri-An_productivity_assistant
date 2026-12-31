@@ -117,7 +117,9 @@ See [integration setup](INTEGRATIONS.md) for Vulkan, provider options and model 
 
 [![Siri architecture showing the task queue, agent, permission checks, model router, memory, tools and response signals](docs/architecture.png)](docs/architecture.png)
 
-A typed message or voice transcript enters the same task queue. The agent can handle a direct command, request an answer, or ask a model for a plan. Before a tool runs, the agent checks the plan and the applicable permissions. Results flow back to the dashboard as progress updates, text and optional speech.
+Siri uses a **multi-agent supervisor** to coordinate specialist agents. They share one model router and run in sequence to limit memory use. Direct commands can skip model inference. The supervisor checks permissions and stops dependent steps if a prerequisite fails.
+
+Try **Write a Python function and verify it** in the [interactive flowchart](https://siri-workflow.vercel.app/). Watch the coding agent draft a solution, the reviewer flag a problem and the coding agent revise it. This example simulates the handoffs. Siri checks Python syntax without running generated programs.
 
 [Explore the animated workflow online](https://siri-workflow.vercel.app/) or [download the offline version](https://github.com/Sanjai1312/Siri-An_productivity_assistant/raw/refs/heads/main/docs/Siri-Workflow.html) for your browser. Follow a simulated command through the Python files, pause at any step, or select a file to inspect its source.
 

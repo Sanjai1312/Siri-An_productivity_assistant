@@ -404,7 +404,7 @@ class Dashboard(QMainWindow):
         right.addWidget(label("EXECUTION PLAN", "label"))
         self.plan = QTextBrowser()
         right.addWidget(self.plan, 2)
-        right.addWidget(label("TOOL ACTIVITY", "label"))
+        right.addWidget(label("AGENT ACTIVITY", "label"))
         self.log = QTextBrowser()
         right.addWidget(self.log, 3)
         self.pause = button("Pause task", lambda: self.pausing())
@@ -964,7 +964,9 @@ class Dashboard(QMainWindow):
             )
             == QMessageBox.Yes
         ):
-            self.db.db.executescript("delete from trace;delete from trials;")
+            self.db.db.executescript(
+                "delete from trace;delete from trials;delete from agent_checks;"
+            )
             self.select(3)
 
     def manage_keys(self):
@@ -1279,6 +1281,9 @@ class Dashboard(QMainWindow):
         return False
 
     def event_received(self, key, value):
+        if key == "TEAM":
+            self.log.append(html.escape(time.strftime("%H:%M:%S   ") + value))
+            return
         if key == "MODEL_ERROR":
             self.model_status.setText(value)
             return

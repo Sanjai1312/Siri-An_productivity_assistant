@@ -2,6 +2,18 @@
 
 Siri is a Python 3.11 and PySide6 desktop assistant. It runs locally by default. It can plan and perform supported actions with supervision. Read [verification and limits](BUILD_STATUS.md) before relying on an action.
 
+## Using the specialist agents
+
+Watch **Agent activity** while Siri works. The supervisor assigns steps in sequence, and the reviewer checks each result before the next handoff. Try these requests.
+
+- **Status then show memory** uses the Information and Memory specialists without a model call.
+- **Summarize my latest campus PDF** searches your configured folders, reads the latest matching file and summarizes the first 5,000 characters. Siri checks that the supporting excerpt occurs in the document and allows one correction. This checks the quote, not every claim. Configured cloud providers may receive that excerpt under the existing sharing settings.
+- **Write a Python function to merge sorted lists and verify it** requests an extra model review. Python code blocks are compiled for syntax without executing generated programs. A failed check can trigger one revision. The reviewer can miss bugs.
+
+LeetCode and constraints-based prompts also trigger the extra review for code. Set code_review to false in Settings to skip that model pass. Syntax checks remain active. Coding drafts appear as they stream, while speech waits for the final result. Model review and revision can increase latency and provider usage.
+
+A missing or uncertain result stops the remaining steps. Check the target before issuing another request. Actions already taken stay in effect. Use **Clear activity and learning** to remove remembered check categories. Your saved chats and explicit preferences have separate controls.
+
 ## Action approvals
 
 The **Auto-approve** switch beside **Hey Siri** starts off. Confirm once when turning it on. The choice applies immediately and persists across restarts. Click again to restore normal prompts. With auto-approval on, Siri skips its action permission dialogs for typed, spoken, model-proposed and workflow actions, including follow-up approvals, messages, shutdown and sharing data with configured cloud providers. A mistaken voice command can cause a real action. The activity log records auto-approval decisions without their prompt text.

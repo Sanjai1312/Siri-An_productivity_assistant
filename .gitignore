@@ -9,6 +9,7 @@ __pycache__/
 before-*-backup.zip
 
 # Local data and generated artifacts
+/docs/Siri-Architecture.html
 .env.*
 !.env.example
 *.db-*

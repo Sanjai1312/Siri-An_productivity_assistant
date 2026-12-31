@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Siri · Multi-agent workflow</title><style>/*STYLES*/
+/*CHART*/</style></head>
+<body><header>
+<div class="brand"><svg width="35" height="35" viewBox="-20 -20 40 40" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse rx="18" ry="7"/><ellipse rx="18" ry="7" transform="rotate(60)"/><ellipse rx="18" ry="7" transform="rotate(120)"/><circle r="3" fill="#ad96ff" stroke="none"/></svg>Siri <span>Code Atlas</span></div>
+<nav><a href="#chart">Flowchart</a><a href="#journey">Workflow</a><a href="#support">Setup & tests</a><a href="#examples">Traces</a><a href="#registry">Tools</a></nav>
+<label><input type="search" id="query" placeholder="Find a file or symbol" aria-label="Find a file or symbol"><kbd>Ctrl K</kbd></label><div id="results" hidden></div></header>
+<section id="chart">
+<div class="chartHead"><div><h1>Multi-agent workflow</h1><p id="chartMeta"></p></div>
+<form id="command"><input id="prompt" aria-label="Command to simulate" value="Hey Siri, open YouTube" maxlength="500" required><button id="run">▶ Animate</button></form></div>
+<div id="presets"></div>
+<div id="panel">
+<div id="transport">
+<button id="back" aria-label="Previous step">&#10094;</button><button id="pause">Play</button><button id="forward" aria-label="Next step">&#10095;</button>
+<select id="speed" aria-label="Animation speed"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+<div id="explain" aria-live="polite"></div>
+<div id="zoom"><button id="less" aria-label="Zoom out">−</button><button id="fit">Fit all</button><button id="more" aria-label="Zoom in">+</button></div>
+</div>
+<input id="scrub" type="range" min="0" value="0" aria-label="Animation step">
+<div id="viewport" tabindex="0"><svg id="graph" viewBox="0 0 1320 1340" aria-label="Python file flowchart"></svg></div>
+<div id="legend"><span>→ Selected connections</span><span>● Simulated data</span><span>Hover to isolate links. Tap a file for source.</span><button id="allEdges">Show all links</button><button id="jump">Jump to checks ↓</button></div>
+</div>
+<div id="routeList"></div>
+</section><main>
+<div id="journey">
+<div class="eyebrow" id="rev"></div>
+<h1>How Siri handles a request</h1>
+<p class="intro">Follow a request from the microphone to the reply. Each stage shows which Python files do the work and what they pass along. Tap any filename to see its connections and code.</p>
+<div id="overview"></div>
+</div>
+<div id="story"></div>
+<section id="support"><h2>Setup and verification</h2><p>These files prepare the installation or exercise individual features. They run separately from the normal request loop.</p><div id="setup"></div><div id="tests"></div></section>
+<section id="examples"><h2>Follow a real code path</h2><p>Expand a worked example to see the handoffs in order. Line numbers open the Python source. These are illustrative paths, and settings can change the route.</p><div id="traces"></div></section>
+<section id="registry"><h2>Tool registry</h2><p id="toolintro"></p><div id="tools"></div></section>
+<footer>Built from local Python sources. Calls include inferred methods and handoffs identified by reading the code. Dynamic connections may be missing. <a href="#journey">Back to top &uarr;</a></footer>
+</main>
+<dialog id="detail"><div class="bar"><strong id="file"></strong><button id="dismiss" aria-label="Close details">&times;</button></div><div id="body"></div></dialog>
+<dialog id="source"><div class="bar"><strong id="path"></strong><input type="search" id="find" placeholder="Find in source" aria-label="Find in source"><span id="hits"></span><button id="prev" aria-label="Previous match">↑</button><button id="next" aria-label="Next match">↓</button><button id="close" aria-label="Close source">✕</button></div><pre id="code"></pre></dialog>
+<script>const DB=/*DATA*/;
+/*APP*/
+/*FLOW*/</script></body></html>

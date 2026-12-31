@@ -4,6 +4,31 @@
 
 [View full size](docs/architecture.png)
 
+## Supervised execution
+
+The desktop worker owns one Supervisor, one Brain and one Store per Agent. The agents run sequentially on the worker to preserve COM and Playwright thread affinity. Their separate policies and prompts share the same model router and cancellation state.
+
+~~~mermaid
+flowchart TD
+    UI[Dashboard] -->|queued goal| A[Agent]
+    A --> S[Supervisor]
+    S -->|plan or draft| B[Shared Brain]
+    S -->|validated assignments| T[Specialists]
+    T -->|tool call| P[Agent permission checks]
+    P --> R[Tool registry]
+    R --> V[Reviewer]
+    T -->|draft or excerpt| V
+    V -->|bounded correction| T
+    V -->|result or stop| S
+    S -->|TEAM and progress events| UI
+    S --> M[(Local SQLite)]
+    M -->|recent check category| T
+~~~
+
+The supervisor validates the full tool queue and checks disabled tools before dispatch. Each specialist can use only its assigned handlers through the dispatcher. Browser navigation and visual workflows keep their internal observation loops. Conversation, code generation, planning and model review use separate calls to the shared Brain. A reviewer verdict can request one revised solution. It cannot supply an executable tool or change an approval decision.
+
+The agent_checks table keeps the most recent outcome category and timestamp per role and tool. A prior coding issue can supply a fixed reminder to the next coding request across chats. Only chat history restores conversation text. The queue and pending approvals are never restored. Clear activity and learning removes the outcome categories.
+
 ## Request flow
 
 main.py owns the Qt event loop. The dashboard queues one task at a time for an STA worker, which owns Agent, SQLite and synchronous Playwright. Qt signals carry plan, state, progress and approval prompts. The worker checks a cancellation flag and deadline while waiting for user decisions. Voice input and SAPI or eSpeak NG output run separately.

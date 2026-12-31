@@ -1,0 +1,84 @@
+@Voice input|From microphone to queued command
+voice|def listen(|The listener reads microphone frames and monitors playback and wake state.
+voice|def detected(|Check the wake recognizer for the configured phrase.
+voice|def verify_wake(|When verification is enabled, check the wake audio before accepting a command.
+voice|def transcribe(|Decode command audio using the configured speech path.
+tiny_asr|def transcribe(|On the TinyASR path, decode samples with the selected language model.
+voice|self.emit("HEARD"|Send the text and listening epoch together through the event callback.
+main|if key == "HEARD"|The dashboard checks the epoch before it accepts the transcript.
+main|def submit(|Voice and typed input converge here.
+main|self.jobs.put((t|Queue the request with the previous window and conversation context.
+main|self.agent.run(text)|The worker runs the agent away from the Qt interface thread.
+@Code reply|Create a calculator using Python
+main|def submit(|Collect the prompt and prepare the active conversation.
+main|self.agent.run(text)|The worker hands the prompt to the agent.
+agent|def run(|Resolve pending choices and context before normal planning.
+agent|if coding_request(t, self.code_active)|An explicit coding request or coding follow-up goes to the answer path.
+supervisor|def answer(|Select the response agent.
+specialists|def solve(|Hand the programming goal to the coding agent.
+brain|def answer(|Build instructions for a conversational reply with the relevant history.
+brain|def ask(|Apply the configured inference mode and generation settings.
+model_chain|def try_cloud(|In a cloud-enabled configuration, try the configured providers. Follow the local branch below if Auto falls back.
+brain|def model_for(|Choose a local model based on mode and request.
+brain|def _start(|If the local server needs starting, launch llama.cpp on a private loopback port.
+brain|prompt = self.fit_chat|Budget the conversation while reserving space for output.
+brain|def _read_answer(|Read the local stream and assemble the reply.
+brain|self.a.emit("DRAFT"|Send partial text back through the event bus.
+main|def show_draft(|Update the visible message while the model continues generating.
+specialists|def syntax(|Check the generated code and request a revision if needed.
+@Spoken reply|Stream a non-English answer to the speakers
+brain|def _read_answer(|Accumulate the model stream and emit speech chunks as text becomes available.
+main|if key == "ANSWER_CHUNK"|If speech is enabled, pass a queue to the voice worker on the first chunk and fill it as more text arrives.
+voice|def say(|Put the stream and reply language on the audio queue.
+voice|item = self.audio.get()|The dedicated speech thread consumes the queued work.
+voice|for phrase in self.phrases|Iterate over available phrases and check for interruption.
+local_speech|def speak(|For a supported non-English language, synthesize and play the phrase. English uses Windows SAPI in voice.py.
+voice|self.emit("TTS", "end")|Tell the UI that playback has ended.
+main|if key == "TTS"|Update the orb and check whether follow-up listening should begin.
+@Opera GX|Open YouTube with regular Opera GX enabled
+agent|def plan(|Start with deterministic routes for known commands.
+agent|direct = [self.direct|Look up the action for each part of the request.
+agent|return ["open_site", "https://www."|Turn the named website into an open_site step.
+agent|self.validate(steps)|Check the number of steps, tool names and argument signatures.
+supervisor|value = actor.perform|Delegate the validated step to the browser specialist.
+specialists|return host.execute|Invoke the shared policy and tool dispatcher.
+agent|self.tools[name](*args)|Resolve the handler in the registry.
+agent|def open_site(|Pass a full URL to the personal browser path.
+browser|def personal(|Regular Opera GX uses the external browser launcher.
+gx|def open_gx(|Look for Opera GX and try tab reuse before opening a URL.
+gx_tabs|def reuse(|Resolve the site and look for a matching tab.
+gx_tabs|def switch(|Inspect the visible tab search and return the result to the launcher.
+@Approval|When a keyboard action needs confirmation
+agent|typed = inputs.parse(t)|Try the input grammar before asking the model for a plan.
+inputs|def parse(|Split an instruction into action, value and destination.
+agent|def execute(|Check the execution settings and dispatch an allowed step.
+inputs|def operate(|Resolve the intended target and decide how to perform the action.
+inputs|def authorize(|Collect target information for the permission check.
+input_policy|def reason(|Return a reason if this action needs review.
+inputs|            a.approve(|A protected action can request a decision from the agent.
+agent|def approve(|Apply the approval setting and check whether interaction is required.
+agent|self.ask(mask_keys|Mask sensitive values before invoking the dashboard callback.
+main|def ask(|Bridge the worker and the Qt approval dialog and wait for a decision.
+@Chat memory|Save a turn and restore it later
+main|def save_exchange(|Collect the completed exchange for the current conversation.
+chats|def append(|Prepare a turn for storage and create a chat if needed.
+chats|def seal(|Protect the serialized turn with Windows user credentials.
+chats|def auto_title(|Derive a title from the exchanges for automatically named chats.
+main|def open_chat(|On a later selection, request the saved conversation by key.
+chats|def load(|Read stored turns and rebuild the transcript and usable context.
+chats|def unseal(|Decrypt individual records for the current Windows user.
+@Weather|Will it rain today?
+agent|if info := live_info.request|Match a weather request before using general model planning.
+agent|def execute(|Dispatch the validated weather step.
+agent|def weather(|Supply location settings, a network callback and a place to retain the explanation.
+live_info|def weather(|Resolve the location and request the fields needed for rain.
+integrations|def get(|Fetch the requested data through the supplied HTTP helper.
+live_info|def rain_report(|Interpret the selected hours and calculate a forecast explanation.
+agent|self.rain_reason = (time.monotonic()|Hold a timestamped explanation for a short follow-up.
+@MCP server|Read system status through the bundled MCP tool
+agent|def execute(|Enter the MCP route after a tool request has been validated.
+agent|def mcp(|Run the async client with a timeout from the synchronous agent.
+integrations|async def invoke(|Start the local server using the configured transport.
+integrations|async def _call(|Initialize a client session and request the named tool.
+server|def system_status(|The server checks local policy and records the request.
+integrations|def status(|Read system information and return it through the session.

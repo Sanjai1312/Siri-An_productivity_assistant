@@ -29,7 +29,7 @@ class Test(unittest.TestCase):
         self.a = Agent(c, lambda *x: self.events.append(x), lambda _: True)
         self.addCleanup(self.a.close)
         self.a.store.db.executescript(
-            "delete from trials;delete from memory;delete from docs;delete from files;"
+            "delete from agent_checks;delete from trials;delete from memory;delete from docs;delete from files;"
         )
 
     def test_streamed_reply(self):
@@ -1866,6 +1866,163 @@ class Test(unittest.TestCase):
         self.a.ask = lambda prompt: False
         self.a.run("message Rahul that I am outside")
         self.a.tools["chat"].assert_not_called()
+
+    def test_supervised_delegation(self):
+        a = self.a
+        self.assertEqual(set(a.tools), set(a.supervisor.owners))
+        with patch.object(a.brain, "ask", side_effect=AssertionError):
+            self.assertIn("CPU", a.run("status then show memory"))
+        self.assertEqual(
+            [r.specialist for r in a.supervisor.reports], ["Information", "Memory"]
+        )
+        self.assertTrue(any(k == "TEAM" and "Reviewer" in s for k, s in self.events))
+
+    def test_safe_search_recovery(self):
+        a = self.a
+        a.tools["find"] = Mock(
+            side_effect=["No matches. Try fewer words.", "1. campus.txt"]
+        )
+        self.assertIn("campus.txt", a.run("find the campus"))
+        self.assertEqual(a.tools["find"].call_args_list[-1].args, ("campus",))
+        self.assertEqual(a.tools["find"].call_count, 2)
+        a.tools["find"] = Mock(return_value="No matches. Try fewer words.")
+        a.tools["open_file"] = Mock()
+        self.assertIn("Stopped", a.run("find the campus then open result 1"))
+        a.tools["find"].assert_called_once()
+        a.tools["open_file"].assert_not_called()
+
+    def test_summary_rejection(self):
+        (self.root / "school.txt").write_text(
+            "This entire draft should stay private.", encoding="utf8"
+        )
+        with patch.object(self.a.brain, "ask", return_value="invalid") as ask:
+            result = self.a.run("summarize my latest school txt")
+            self.assertEqual(ask.call_count, 2)
+            self.assertIn("Summary unverified", result)
+            self.assertNotIn("stay private", result)
+            self.assertEqual(self.events[-1][0], "REVIEW")
+
+    def test_supervised_cancel(self):
+        def cancel(*args, **kwargs):
+            self.a.stop.set()
+            return "def demo(): return 1"
+
+        with patch.object(self.a.brain, "ask", side_effect=cancel) as ask:
+            self.assertIsNone(
+                self.a.run("Write a Python function returning one and verify it")
+            )
+            ask.assert_called_once()
+            self.assertEqual(self.events[-1][0], "CANCELLED")
+            self.assertFalse(self.a.context)
+
+    def test_supervised_stop(self):
+        a = self.a
+        a.tools["open_app"] = Mock(return_value="I couldn't find that app in Windows.")
+        a.tools["input_control"] = Mock()
+        with patch.object(
+            a,
+            "plan",
+            return_value=[
+                ["open_app", "Ghost"],
+                ["input_control", "type", "sensitive"],
+            ],
+        ):
+            self.assertIn("Stopped", a.run("open and type"))
+            a.tools["open_app"].assert_called_once()
+            a.tools["input_control"].assert_not_called()
+            self.assertEqual(self.events[-1][0], "REVIEW")
+            a.c["disabled"] = ["input_control"]
+            self.assertIsNone(a.run("open and type"))
+            a.tools["open_app"].assert_called_once()
+        self.assertFalse(a.last)
+
+    def test_supervised_documents(self):
+        text = "The science fair opens on Friday at noon."
+        (self.root / "campus.txt").write_text(text, encoding="utf8")
+        a = self.a
+        with patch.object(
+            a.brain,
+            "ask",
+            side_effect=[
+                '{"summary":"Wrong day","evidence":"Tuesday morning"}',
+                '{"summary":"Friday at noon","evidence":"opens on Friday at noon."}',
+            ],
+        ) as model:
+            out = a.run("summarize my latest campus txt")
+            self.assertIn("Friday at noon", out, self.events)
+            self.assertNotIn("Wrong day", out)
+            self.assertEqual(model.call_count, 2)
+            self.assertEqual(model.call_args.args[1], text)
+            self.assertEqual(
+                [r.specialist for r in a.supervisor.reports],
+                ["Files", "Files", "Synthesis"],
+            )
+            self.assertNotIn(text, str(a.context))
+            self.assertIn("No matches", a.run("summarize my latest nonexistent pdf"))
+            self.assertEqual(model.call_count, 2)
+            self.assertFalse(a.previous)
+
+    def test_supervised_review(self):
+        a = self.a
+        fence = chr(96) * 3
+        bad = fence + "python\ndef f(x):\n    return 0\n" + fence
+        good = bad.replace("return 0", "return x")
+        with patch.object(
+            a.brain,
+            "ask",
+            side_effect=[bad, '{"verdict":"logic"}', good, '{"verdict":"pass"}'],
+        ) as model:
+            out = a.run(
+                "Write a Python function to return its input and verify the solution"
+            )
+            self.assertIn(good, out, self.events)
+            self.assertEqual(model.call_count, 4)
+            self.assertIn("logic", model.call_args_list[2].args[0])
+            self.assertIn("return 0", model.call_args_list[2].args[1])
+            self.assertNotIn("return 0", str(a.context))
+            self.assertFalse(model.call_args_list[0].kwargs["speak"])
+
+    def test_review_cannot_add_actions(self):
+        self.a.tools["open_app"] = Mock()
+        with patch.object(
+            self.a.brain,
+            "ask",
+            side_effect=[
+                "def demo(): return 0",
+                '{"steps":[["open_app","calculator"]]}',
+            ],
+        ) as ask:
+            out = self.a.run(
+                "Write a Python function returning zero and verify your code"
+            )
+            self.assertIn("Review incomplete", out)
+            self.assertEqual(ask.call_count, 2)
+            self.a.tools["open_app"].assert_not_called()
+
+    def test_supervised_memory(self):
+        a = self.a
+        fence = chr(96) * 3
+        broken = fence + "python\ndef invalid(:\n" + fence
+        with patch.object(a.brain, "ask", return_value=broken) as model:
+            self.assertIn(
+                "Review incomplete",
+                a.run("Write a Python program for a privateexample"),
+            )
+            self.assertEqual(model.call_count, 2)
+        other = Agent(a.c, lambda *_: None)
+        self.addCleanup(other.close)
+        self.assertEqual(other.store.recent_issue("Coding", "answer"), "syntax")
+        self.assertNotIn(
+            "privateexample",
+            str(other.store.db.execute("select * from agent_checks").fetchall()),
+        )
+        with patch.object(
+            other.brain, "ask", return_value="def f(): return 1"
+        ) as model:
+            other.run("Write a Python function returning one")
+            self.assertIn("syntactically", model.call_args.args[0])
+            self.assertNotIn("privateexample", model.call_args.args[1])
+        self.assertEqual(a.store.recent_issue("Coding", "answer"), "")
 
     def test_timeout(self):
         self.a.c["timeout"] = 0.01

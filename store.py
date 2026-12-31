@@ -84,6 +84,7 @@ class Store:
   pragma journal_mode=WAL;
   pragma secure_delete=ON;
   create table if not exists memory(name text primary key,value text,confidence real,expires real);
+  create table if not exists agent_checks(role text,tool text,issue text,t real,primary key(role,tool));
   create table if not exists trace(t real,state text,detail text);
   create table if not exists trials(t real,context text,options text,action text,result text,retries int,seconds real,reward real,feedback text);
   create table if not exists files(path text primary key,stamp real,size int);
@@ -92,11 +93,25 @@ class Store:
         self.db.execute(
             "delete from memory where expires>0 and expires<?", (time.time(),)
         )
-        for table in ("trace", "trials"):
+        for table in ("trace", "trials", "agent_checks"):
             self.db.execute(
                 f"delete from {table} where t<?",
                 (time.time() - 86400 * c["retention_days"],),
             )
+
+    def agent_outcome(self, role, tool, issue):
+        # Fixed internal labels only. No prompts, arguments, drafts or document text.
+        self.db.execute(
+            "insert or replace into agent_checks values(?,?,?,?)",
+            (role, tool, issue, time.time()),
+        )
+
+    def recent_issue(self, role, tool):
+        row = self.db.execute(
+            "select issue from agent_checks where role=? and tool=? and t>?",
+            (role, tool, time.time() - self.c["retention_days"] * 86400),
+        ).fetchone()
+        return row[0] if row else ""
 
     def audit(self, state, text=""):
         self.db.execute(
