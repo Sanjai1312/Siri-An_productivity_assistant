@@ -8,6 +8,7 @@
   <a href="#try-it">Try it</a> &nbsp; · &nbsp;
   <a href="#voice-and-languages">Voice</a> &nbsp; · &nbsp;
   <a href="#local-models">Models</a> &nbsp; · &nbsp;
+  <a href="https://github.com/Sanjai1312/Siri-An_productivity_assistant/raw/refs/heads/main/docs/Siri-Workflow.html">Download workflow</a> &nbsp; &middot; &nbsp;
   <a href="#how-it-works">Architecture</a> &nbsp; · &nbsp;
   <a href="USER_GUIDE.md">User guide</a> &nbsp; · &nbsp;
   <a href="TROUBLESHOOTING.md">Troubleshooting</a>
@@ -116,6 +117,8 @@ See [integration setup](INTEGRATIONS.md) for Vulkan, provider options and model 
 [![Siri architecture showing the task queue, agent, permission checks, model router, memory, tools and response signals](docs/architecture.png)](docs/architecture.png)
 
 A typed message or voice transcript enters the same task queue. The agent can handle a direct command, request an answer, or ask a model for a plan. Before a tool runs, the agent checks the plan and the applicable permissions. Results flow back to the dashboard as progress updates, text and optional speech.
+
+[Download the animated workflow](https://github.com/Sanjai1312/Siri-An_productivity_assistant/raw/refs/heads/main/docs/Siri-Workflow.html) and open the HTML file in your browser. Follow a simulated command through the Python files, pause at any step, or select a file to inspect its source.
 
 [Open the full diagram](docs/architecture.png) / [Explore the architecture](ARCHITECTURE.md)
 
