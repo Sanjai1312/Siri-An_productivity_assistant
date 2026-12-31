@@ -3,7 +3,8 @@
 </h1>
 
 <p align="center">
-  <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/Sanjai1312/Siri-An_productivity_assistant/releases/latest/download/Siri-Setup-x64.exe"><strong>Download for Windows</strong></a> &nbsp; · &nbsp;
+  <a href="#quick-start">Quick start</a> &nbsp; · &nbsp;
   <a href="#try-it">Try it</a> &nbsp; · &nbsp;
   <a href="#voice-and-languages">Voice</a> &nbsp; · &nbsp;
   <a href="#local-models">Models</a> &nbsp; · &nbsp;
@@ -19,6 +20,16 @@
 <p align="center"><em>The Windows dashboard with sample conversations. The right panel shows the current task, planned steps and tool activity.</em></p>
 
 ## Quick start
+
+### Windows installer
+
+**[Download Siri Setup for Windows x64](https://github.com/Sanjai1312/Siri-An_productivity_assistant/releases/latest/download/Siri-Setup-x64.exe)** · [Release notes and checksums](https://github.com/Sanjai1312/Siri-An_productivity_assistant/releases/latest)
+
+Open the EXE, choose your models and click **Install Siri**. Setup includes its own Python runtime. No terminal commands are required. The EXE is unsigned and needs an internet connection to download and verify dependencies and model files.
+
+The standard selection includes **3B**, English voice and screen understanding. Add **7B** (+4.68 GB), **12B** (+7.48 GB), or both for automatic switching. You can choose another drive for the larger models. [Installation details](installer/README.md)
+
+### Install from source
 
 Use **Windows 10 or 11 x64**, **Python 3.11 x64** with the `py` launcher, Git, PowerShell and `curl.exe`. Allow several gigabytes of free space and an internet connection for the downloads. Install Opera GX if you want to use its tab controls.
 
