@@ -56,7 +56,7 @@ def fetch(asset, dest, low, high):
         try:
             req = urllib.request.Request(
                 asset["url"],
-                headers={"User-Agent": "SiriSetup/1.0", "Accept-Encoding": "identity"},
+                headers={"User-Agent": "SiriSetup/1.1", "Accept-Encoding": "identity"},
             )
             if offset:
                 req.add_header("Range", f"bytes={offset}-")
@@ -161,7 +161,13 @@ def install(root, home, models, choices):
         unpack_package(path, runtime)
     report(28, "Testing the private Python runtime")
     env = dict(os.environ, NOVA_HOME=str(home), PYTHONUTF8="1")
-    probe = "import main, server, vosk, faster_whisper, sherpa_onnx, win32com.client, tiny_asr, pyautogui; from PySide6.QtWidgets import QApplication; app=QApplication([])"
+    probe = """
+import main, server, vosk, faster_whisper, sherpa_onnx, win32com.client, tiny_asr, pyautogui
+import app_builder, image_tools, mobile_agent, whatsapp_desktop, calendar_reminders
+import work_files, work_links, rag_server, openpyxl, pptx, docx, onnxruntime, tokenizers
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+"""
     subprocess.run(
         [runtime / "python.exe", "-c", probe],
         cwd=stage / "app",

@@ -11,7 +11,7 @@ using System.Collections.Generic;
 [assembly: AssemblyTitle("Siri Setup")]
 [assembly: AssemblyProduct("Siri for Windows")]
 [assembly: AssemblyCompany("Sanjai1312")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
 
 sealed class Setup : Form {
     const string AppName = "Siri for Windows";
@@ -56,7 +56,7 @@ sealed class Setup : Form {
         path.Enabled=browse.Enabled=!busy&&!finished&&(seven.Checked||twelve.Checked);
     }
     Setup() {
-        Text="Siri Setup  /  1.0.0";
+        Text="Siri Setup  /  1.1.0";
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         Font=new Font("Segoe UI",10); ForeColor=Color.White; BackColor=bg;
         AutoScaleMode=AutoScaleMode.Dpi; AutoScaleDimensions=new SizeF(96,96);
@@ -191,7 +191,7 @@ sealed class Setup : Form {
             if(!String.Equals(Application.ExecutablePath,setup,StringComparison.OrdinalIgnoreCase))
                 File.Copy(Application.ExecutablePath,setup,true);
             using(var k=Registry.CurrentUser.CreateSubKey(Key)){
-                k.SetValue("DisplayName",AppName);k.SetValue("DisplayVersion","1.0.0");
+                k.SetValue("DisplayName",AppName);k.SetValue("DisplayVersion","1.1.0");
                 k.SetValue("Publisher","Sanjai1312");k.SetValue("InstallLocation",Current);
                 k.SetValue("DisplayIcon",Path.Combine(Current,@"app\Siri.ico"));
                 k.SetValue("UninstallString",Quote(setup)+" /uninstall");
