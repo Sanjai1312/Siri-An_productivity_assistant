@@ -8,16 +8,22 @@ import time
 from datetime import datetime
 from urllib.parse import quote_plus
 
+import app_builder
 import browser_windows
 import close_tabs
 import desktop as win
 import google_schedule
+import calendar_change
+import productivity
+import mobile_agent
+import whatsapp_desktop
 import gx
 import inputs
 import installed_apps
 import integrations as api
 import live_info
 import perception
+import research
 import websites
 import workflows
 from reply_language import telugu_style
@@ -25,6 +31,7 @@ from brain import Brain, coding_request, detailed_request, writing_request
 from conversation import Topic
 from browser import Browser
 from library import Library
+from image_tools import Images
 from supervisor import Supervisor
 from store import Store, mask_keys, safe, save
 
@@ -51,6 +58,21 @@ def local_time():
     return f"It's {clock}."
 
 
+def personal_check_in(text):
+    """Keep personal disclosures out of tool planning, including after a task."""
+    return bool(re.match(
+        r"^(?:(?:hey[ ,]+)?(?:siri|nova)[ ,]+)?"
+        r"(?:(?:i(?:['’]m| am| feel| have been|['’]ve been)?\s+)?(?:feeling\s+)?"
+        r"(?:(?:so|a little|a bit|very|really|quite|still|pretty|too)\s+)*"
+        r"(?:sad|unhappy|depressed|stressed|lonely|anxious|upset|overwhelmed|"
+        r"worried|heartbroken|exhausted|hopeless|overthinking|scared|frustrated|"
+        r"burnt out|not okay|not ok|not doing well|down today)"
+        r"|i (?:need (?:someone to talk to|to vent)|had a (?:rough|bad) day|miss |keep overthinking)"
+        r"|(?:can i|let me) (?:rant|vent)|feeling (?:low|down|bad|lost|empty))\b",
+        text.strip(), re.IGNORECASE,
+    ))
+
+
 class Cancelled(Exception):
     pass
 
@@ -75,14 +97,23 @@ class Agent:
         self.library = l = Library(self)
         self.browser = b = Browser(self)
         self.brain = Brain(self)
+        self.images = Images(self)
+        self.build_goal = None
         self.tools = {
+            "build_app": lambda goal: app_builder.build(self, goal),
+            "analyze_image": self.images.analyze,
+            "generate_image": self.images.generate,
             "status": api.status,
             "local_time": local_time,
             "local_date": live_info.local_date,
             "shutdown_pc": win.shutdown_pc,
             "opera": lambda: gx.open_gx(self),
             "open_site": self.open_site,
-            "google_schedule": lambda when: google_schedule.schedule(self, when),
+            "google_schedule": lambda when, term="": google_schedule.schedule(self, when, term),
+            "whatsapp": lambda mode, who, body: whatsapp_desktop.run(self, mode, who, body),
+            "mobile": lambda key, value: mobile_agent.run(self, key, value),
+            "workspace": lambda key, text: productivity.run(self, key, text),
+            "calendar_change": lambda verb, body: calendar_change.change(self, verb, body),
             "input_control": lambda action, value="", dest="current": inputs.operate(
                 self, action, value, dest
             ),
@@ -97,6 +128,7 @@ class Agent:
             "weather": self.weather,
             "api": lambda name, query="": api.api(c, name, query),
             "mcp": self.mcp,
+            "research": lambda query, kind="web": research.answer(self, query, kind),
             "open_app": self.launcher.open,
             "windows": win.listing,
             "window": win.window,
@@ -108,8 +140,8 @@ class Agent:
                 title,
             ),
             "screen": lambda title, question: win.vision(self, title, question),
-            "visual_click": lambda title, control: win.vision(
-                self, title, control, True
+            "visual_click": lambda title, control, expected="": win.vision(
+                self, title, control, True, expected
             ),
             "screenshot": win.shot,
             "volume": win.volume,
@@ -164,7 +196,11 @@ class Agent:
         return answer
 
     def catalog(self):
-        return "\n".join(k + str(inspect.signature(f)) for k, f in self.tools.items())
+        return "\n".join(
+            k + str(inspect.signature(f))
+            for k, f in self.tools.items()
+            if k not in ("analyze_image", "generate_image", "build_app", "research", "calendar_change", "workspace", "mobile", "whatsapp")
+        )
 
     def close(self):
         self.launcher.cache.clear()
@@ -174,10 +210,16 @@ class Agent:
 
     def state(self, name, info=""):
         self.emit(name, info)
-        private = getattr(self, "calendar_task", False) and name in (
-            "COMPLETED",
-            "REVIEW",
-            "FAILED",
+        private = (
+            self.images.request is not None
+            or getattr(self, "private_step", None) is not None
+            or getattr(self, "calendar_task", False)
+            and name
+            in (
+                "COMPLETED",
+                "REVIEW",
+                "FAILED",
+            )
         )
         self.store.audit(name, info if self.c["history"] and not private else "")
 
@@ -191,9 +233,9 @@ class Agent:
                 break
             time.sleep(0.12)
 
-    def approve(self, prompt):
+    def approve(self, prompt, *, always=False):
         self.check()
-        if self.c.get("auto_approve") is True:
+        if not always and self.c.get("auto_approve") is True:
             # Only log the decision. Prompts may contain messages or private context.
             self.store.audit("AUTO_APPROVED", "")
             return
@@ -451,6 +493,24 @@ class Agent:
     def route(self, t):
         # Dictation is a single literal payload, even if it contains "then".
         self.direct_plan = True
+        if personal_check_in(t):
+            self.check_enabled("answer")
+            self.direct_plan = False
+            self.code_active = False
+            self.supervisor.report("Conversation", "Listen and respond")
+            return [["answer", self.brain.answer(
+                t, guidance="This is a personal conversation. Respond warmly and briefly to what they shared. Listen first. Ask one gentle question if useful. Avoid diagnostics, system information and unsolicited advice."
+            )]]
+        if step := whatsapp_desktop.request(t):
+            return [step]
+        if step := calendar_change.request(t):
+            return [step]
+        if (calendar := google_schedule.request(t)) and calendar[0] == "google_schedule":
+            return [calendar]
+        if step := research.request(t):
+            return [step]
+        if goal := app_builder.request(t):
+            return [["build_app", goal]]
         if coding_request(t, self.code_active):
             self.direct_plan = False
             return [["answer", self.supervisor.answer(t)]]
@@ -503,6 +563,12 @@ class Agent:
             r"tell me more|go into more detail|give (?:me )?another example|"
             r"explain (?:that|this|it)|expand on (?:it|that)|continue|"
             r"make (?:that|it) (?:shorter|longer|clearer|simpler)|what about|how about)\b",
+            question,
+        ):
+            return [["answer", self.supervisor.answer(t)]]
+        # Keep short personal follow-ups in the conversation after explicit commands.
+        if any(personal_check_in(q) for q, _ in list(self.context)[-6:]) and re.match(
+            r"^(?:and|but|because|then|i|i'm|i’m|we|he|she|they|it|my|that|this|just|yeah|yes|no)\b",
             question,
         ):
             return [["answer", self.supervisor.answer(t)]]
@@ -567,7 +633,19 @@ class Agent:
         self.window_close.clear()
         self.launcher.clear()
 
-    def run(self, t):
+    def run(self, t, *, picture=None, attached=False):
+        self.private_step = (whatsapp_desktop.request(t) or mobile_agent.request(t) or productivity.request(t) or calendar_change.request(t)) if not picture and not attached else None
+        self.build_goal = app_builder.request(t)
+        self.images.prepare(t, picture, attached)
+        try:
+            return self._run(t)
+        finally:
+            self.private_step = None
+            self.build_goal = None
+            self.images.source = None
+            self.images.request = None
+
+    def _run(self, t):
         self.supervisor.reset()
         self.chat_update = None
         self.direct_safe = None
@@ -579,6 +657,43 @@ class Agent:
         try:
             self.check()
             k = t.lower().strip(".! ")
+            if self.private_step:
+                self.direct_plan = True
+                self.calendar_task = self.private_step[0] == "calendar_change"
+                self.previous = ""
+                self.last = []
+                self.topic = None
+                self.tab_close.clear()
+                self.window_close.clear()
+                self.launcher.clear()
+                self.emit("PLAN", json.dumps([self.private_step[:2]]))
+                result = self.supervisor.execute([self.private_step])
+                self.check()
+                complete = (
+                    not self.supervisor.needs_review
+                    if self.private_step[0] in ("workspace", "mobile", "whatsapp")
+                    else result.startswith(("Added ", "Updated ", "Deleted ", "Already on"))
+                )
+                self.state("COMPLETED" if complete else "REVIEW", safe(result))
+                return safe(result)
+            if self.images.request:
+                self.previous = ""
+                self.last = []
+                self.topic = None
+                self.tab_close.clear()
+                self.window_close.clear()
+                self.launcher.clear()
+                step = self.images.request
+                self.direct_safe = step[0] if step[0] not in self.c["confirm"] else None
+                self.emit("PLAN", json.dumps([[step[0]]]))
+                result = self.supervisor.execute([step])
+                self.check()
+                self.previous = ""
+                self.state(
+                    "REVIEW" if step[0] == "analyze_image" else "COMPLETED",
+                    safe(result),
+                )
+                return safe(result)
             command = browser_windows.normalize(t)
             reset = command in {
                 "clear context",
@@ -617,6 +732,13 @@ class Agent:
                 self.state("COMPLETED", result)
                 return result
             followup = None
+            if personal_check_in(t):
+                self.topic = None
+                self.previous = ""
+                self.last = []
+                self.tab_close.clear()
+                self.window_close.clear()
+                self.launcher.clear()
             if self.topic:
                 result = self.topic.reply(command)
                 if result:
@@ -702,6 +824,15 @@ class Agent:
                     else:
                         steps = self.plan(t)
                 self.validate(steps)
+                if any(step[0] == "research" for step in steps):
+                    if steps != [research.request(t)]:
+                        raise PermissionError("Public research requires a matching question.")
+                    if steps[0][2] in ("current", "office"):
+                        self.direct_safe = "research"
+                if any(step[0] == "build_app" for step in steps) and (
+                    not self.build_goal or steps != [["build_app", self.build_goal]]
+                ):
+                    raise PermissionError("Request a project build directly.")
                 self.calendar_task = any(step[0] == "google_schedule" for step in steps)
                 if any(step[0] == "shutdown_pc" for step in steps) and (
                     steps != [["shutdown_pc"]]
@@ -721,6 +852,7 @@ class Agent:
                             ["google_schedule", "today"],
                             ["google_schedule", "tomorrow"],
                         )
+                        or (steps[0][0] == "google_schedule" and self.direct_plan)
                         or (
                             steps[0][0] == "weather"
                             and self.direct_plan
@@ -839,18 +971,23 @@ class Agent:
             raise PermissionError("Disabled tool " + name)
 
     def execute(self, name, *args):
+        if name in ("calendar_change", "workspace", "mobile", "whatsapp") and [name, *args] != getattr(self, "private_step", None):
+            raise PermissionError("Request this action directly.")
+        if name == "build_app":
+            if not self.build_goal or args != (self.build_goal,):
+                raise PermissionError("Request a project build directly.")
+            self.check_enabled("answer")
+            self.check_enabled("open_app")
+        if (
+            name in ("analyze_image", "generate_image")
+            and [name, *args] != self.images.request
+        ):
+            raise PermissionError(
+                "Request an image directly, outside a saved or generated workflow."
+            )
         self.check_enabled(name)
         options = [name]
         context = name
-        if (
-            name == "search"
-            and "api" not in self.c["disabled"]
-            and __import__("os").getenv("BRAVE_SEARCH_KEY")
-        ):
-            options = ["search", "api"]
-            name = self.store.choose(context, options)
-            if name == "api":
-                args = ("search", *args)
         if (
             name == "music"
             and len(args) < 3
@@ -871,7 +1008,7 @@ class Agent:
             ):
                 raise PermissionError("Indexing disabled")
             if (
-                name not in ("input_control", "desktop")
+                name not in ("input_control", "desktop", "calendar_change", "workspace", "mobile", "whatsapp")
                 and name != getattr(self, "direct_safe", None)
                 and name
                 not in (
@@ -892,7 +1029,7 @@ class Agent:
                     "open_file",
                 )
                 or (
-                    name not in ("input_control", "desktop")
+                    name not in ("input_control", "desktop", "calendar_change", "workspace", "mobile", "whatsapp")
                     and name in self.c["confirm"]
                 )
             ):

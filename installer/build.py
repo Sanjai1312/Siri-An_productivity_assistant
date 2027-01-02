@@ -50,6 +50,8 @@ with (
     for name in (
         "settings.json",
         "tinyasr_models.json",
+        "image_setup.ps1",
+        "calculator.json",
         "README.md",
         "USER_GUIDE.md",
         "INTEGRATIONS.md",

@@ -7,7 +7,10 @@ import threading
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -18,6 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import free_search
 import google_link
 from store import save, settings
 
@@ -57,7 +61,7 @@ class Plugins(QWidget):
         note("GOOGLE CALENDAR", "label")
         self.status = note("", "green")
         note(
-            "Read your primary calendar for today or tomorrow. Siri cannot edit events. Use the same Google Cloud project for each step."
+            "Read, create, change and delete primary calendar events. Use the same Google Cloud project for each step."
         )
         links = row()
         for title, path in [
@@ -85,7 +89,11 @@ class Plugins(QWidget):
                 "Check tomorrow's schedule in Google Calendar"
             ),
         )
+        note("WHATSAPP DESKTOP", "label")
+        note("Uses the WhatsApp account linked on this PC. Message commands including WhatsApp Web use Desktop. Siri checks the recipient and asks before typing or sending.")
+        action(row(), "Check WhatsApp Desktop", lambda: dashboard.submit("check WhatsApp Desktop"))
         note("MCP PLUGINS", "label")
+        action(row(), "Free search · Tavily and Exa", self.search_settings)
         self.servers = QComboBox()
         self.servers.addItems(list(dashboard.c["servers"]))
         controls = row()
@@ -118,12 +126,103 @@ class Plugins(QWidget):
         self.finished.connect(self.complete)
         self.refresh()
 
+    def search_settings(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Free search")
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel("Tavily Basic → Exa Auto → Wikipedia or Google News"))
+        layout.addWidget(
+            QLabel(
+                "Monthly search attempts on this PC · " + free_search.month() + " UTC"
+            )
+        )
+        fields = {}
+        for name, info in free_search.status().items():
+            line = QHBoxLayout()
+            layout.addLayout(line)
+            label = f"{name.title()}   {info['reserved']} / {info['limit']}"
+            if info["exhausted"]:
+                label += " · limit reached"
+            line.addWidget(QLabel(label))
+            link = QPushButton("Get free key")
+            url = (
+                "https://app.tavily.com/"
+                if name == "tavily"
+                else "https://dashboard.exa.ai/"
+            )
+            link.clicked.connect(lambda _, u=url: QDesktopServices.openUrl(QUrl(u)))
+            line.addWidget(link)
+            field = QLineEdit()
+            field.setEchoMode(QLineEdit.Password)
+            field.setPlaceholderText(
+                "Saved · leave blank to keep"
+                if info["configured"]
+                else f"Optional {name.title()} API key"
+            )
+            layout.addWidget(field)
+            remove = QCheckBox("Remove saved key")
+            remove.setVisible(info["configured"])
+            remove.toggled.connect(field.setDisabled)
+            layout.addWidget(remove)
+            fields[name] = field, remove
+        layout.addWidget(
+            QLabel(
+                "Keys are encrypted for your Windows user. Searches send your question to providers."
+            )
+        )
+        consent = QCheckBox(
+            "I use free accounts with no payment method, paid credits, pay-as-you-go or auto-recharge."
+        )
+        layout.addWidget(consent)
+        buttons = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        layout.addWidget(buttons)
+        buttons.rejected.connect(dialog.reject)
+
+        def commit():
+            import pywintypes
+
+            values = free_search.keys()
+            for name, (field, remove) in fields.items():
+                if remove.isChecked():
+                    values.pop(name, None)
+                elif field.text().strip():
+                    if not consent.isChecked():
+                        QMessageBox.warning(
+                            dialog,
+                            "Free search",
+                            "Confirm free-only billing before adding a key.",
+                        )
+                        return
+                    values[name] = field.text().strip()
+            try:
+                free_search.save_keys(values)
+            except (ValueError, OSError, pywintypes.error):
+                QMessageBox.warning(
+                    dialog,
+                    "Free search",
+                    "Could not save. Check key format and Windows permissions.",
+                )
+                return
+            dialog.accept()
+
+        buttons.accepted.connect(commit)
+        dialog.exec()
+        for field, _ in fields.values():
+            field.clear()
+        dialog.deleteLater()
+
     def refresh(self):
         local = google_link.FILE.exists()
         self.unlink.setEnabled(local and not self.connecting)
+        writable = google_link.writable()
+        self.login.setText(
+            "Enable event editing" if local and not writable else "Connect Google"
+        )
         self.login.setEnabled(not self.connecting)
         self.status.setText(
-            "Connected · Read only"
+            "Connected · Read and edit"
+            if writable
+            else "Connected · Read only"
             if local
             else "Environment access configured"
             if os.getenv("GOOGLE_CALENDAR_TOKEN")
@@ -159,6 +258,8 @@ class Plugins(QWidget):
 
     def complete(self, success):
         self.connecting = False
+        if success:
+            self.dashboard.reminders.reset()
         self.refresh()
         if not success:
             self.status.setText(
@@ -175,6 +276,9 @@ class Plugins(QWidget):
             == QMessageBox.Yes
         ):
             google_link.disconnect()
+            self.dashboard.voice.cancel_announcements()
+            self.dashboard.reminder_banner.hide()
+            self.dashboard.reminders.reset()
             self.refresh()
 
     def invoke(self, run):

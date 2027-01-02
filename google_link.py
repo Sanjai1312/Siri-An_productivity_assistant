@@ -9,7 +9,8 @@ import win32crypt
 from store import HOME
 
 FILE = HOME / "calendar-oauth.dpapi"
-SCOPES = ["https://www.googleapis.com/auth/calendar.events.readonly"]
+READ = ["https://www.googleapis.com/auth/calendar.events.readonly"]
+SCOPES = ["https://www.googleapis.com/auth/calendar.events.owned"]
 LOCK = threading.Lock()
 
 
@@ -50,7 +51,11 @@ def connect(path):
         authorization_prompt_message=None,
         success_message="Return to Siri to check your connection. You can close this tab.",
     )
-    if not creds.refresh_token or not creds.has_scopes(SCOPES):
+    if (
+        not creds.refresh_token
+        or not creds.has_scopes(SCOPES)
+        or (creds.granted_scopes and not set(SCOPES).issubset(creds.granted_scopes))
+    ):
         raise ValueError("Missing Calendar permission")
     from google_schedule import ENDPOINT
     from integrations import get
@@ -64,16 +69,34 @@ def connect(path):
         _save(creds)
 
 
-def token():
+def _stored():
+    data = win32crypt.CryptUnprotectData(FILE.read_bytes(), None, None, None, 1)[1]
+    return json.loads(data)
+
+
+def writable():
+    import pywintypes
+
+    try:
+        with LOCK:
+            return FILE.exists() and SCOPES[0] in (_stored().get("scopes") or [])
+    except (OSError, ValueError, pywintypes.error):
+        return False
+
+
+def token(*, write=False, force_refresh=False):
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
     with LOCK:
         if not FILE.exists():
             return None
-        data = win32crypt.CryptUnprotectData(FILE.read_bytes(), None, None, None, 1)[1]
-        credentials = Credentials.from_authorized_user_info(json.loads(data), SCOPES)
-        if not credentials.valid:
+        data = _stored()
+        scopes = data.get("scopes") or READ
+        if write and SCOPES[0] not in scopes:
+            return None
+        credentials = Credentials.from_authorized_user_info(data, scopes)
+        if force_refresh or not credentials.valid:
             credentials.refresh(Request())
             _save(credentials)
         return credentials.token

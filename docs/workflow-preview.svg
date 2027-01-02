@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 316" font-family="Segoe UI,Arial,sans-serif">
+<title>Siri · Explore the interactive architecture</title>
+<defs>
+ <linearGradient id="bg" x2="1" y2=".4"><stop stop-color="#091b29"/><stop offset="1" stop-color="#171731"/></linearGradient>
+ <linearGradient id="wire"><stop stop-color="#65eddb"/><stop offset="1" stop-color="#ae9fff"/></linearGradient>
+ <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#94bcff" opacity=".15"/></pattern>
+</defs>
+<rect width="1120" height="316" rx="22" fill="url(#bg)"/>
+<rect width="1120" height="316" rx="22" fill="url(#grid)"/>
+<text x="40" y="45" font-size="15" fill="#70ead9" letter-spacing="3" font-weight="700">INTERACTIVE ARCHITECTURE</text>
+<text x="38" y="93" font-size="40" fill="white" font-weight="700">Follow a command through Siri</text>
+<rect x="814" y="36" width="268" height="62" rx="31" fill="#76ebd9"/>
+<path d="M845 57v20l17-10Z" fill="#082537"/>
+<text x="876" y="75" font-size="22" font-weight="700" fill="#082537">Open live flowchart</text>
+<g fill="none" stroke="url(#wire)" stroke-width="3">
+<path d="M195 207H495 M444 207C479 207 455 145 495 145 M444 207C479 207 455 269 495 269 M814 145C855 145 835 207 875 207H910 M814 207H875 M814 269C855 269 835 207 875 207"/>
+</g>
+<path d="M234 199l12 8-12 8M484 199l12 8-12 8M484 137l12 8-12 8M484 261l12 8-12 8" fill="#72dfd8"/>
+<path d="M894 199l12 8-12 8" fill="#b3a1ff"/>
+<g text-anchor="middle" fill="#f2f8ff" font-size="20" font-weight="600">
+<rect x="38" y="183" width="157" height="48" rx="12" fill="#112438" stroke="#58e1cf"/><text x="116.5" y="214">Voice / Chat</text>
+<rect x="248" y="183" width="196" height="48" rx="12" fill="#112438" stroke="#58e1cf"/><text x="346.0" y="214">Supervisor</text>
+<rect x="498" y="121" width="316" height="48" rx="12" fill="#112438" stroke="#8cb6ff"/><text x="656.0" y="152">Research · Google Tasks</text>
+<rect x="498" y="183" width="316" height="48" rx="12" fill="#112438" stroke="#8cb6ff"/><text x="656.0" y="214">WhatsApp · TwinDesk</text>
+<rect x="498" y="245" width="316" height="48" rx="12" fill="#112438" stroke="#8cb6ff"/><text x="656.0" y="276">App builder · Images</text>
+<rect x="907" y="183" width="175" height="48" rx="12" fill="#112438" stroke="#bcaaff"/><text x="994.5" y="214">Review</text>
+</g>
+<text x="995" y="263" text-anchor="middle" fill="#c2c9f3" font-size="17">Reply to user</text>
+<path d="M995 232v10m-5-4 5 5 5-5" fill="none" stroke="#bcaaff" stroke-width="2"/>
+</svg>

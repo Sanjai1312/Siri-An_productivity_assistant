@@ -39,7 +39,7 @@ class Topic:
             return None
         step = tuple(steps[0])
         if step[0] == "google_schedule":
-            # Carry only the requested day, never event details.
+            # Carry only the requested range and filter, never event details.
             result = ""
         return cls(step, result, reason[1] if reason and step[0] == "weather" else "")
 
@@ -89,11 +89,11 @@ class Topic:
         query = re.sub(ABOUT, "", text, count=1).strip()
         query = re.sub(r"^(?:and|also|for) ", "", query)
         query = query.replace("the day after tomorrow", "day after tomorrow")
+        if topic == "google_schedule" and re.fullmatch(google_schedule.PERIOD, query):
+            return ["google_schedule", query, *self.step[2:]]
         if re.fullmatch(DAY, query):
             if topic == "local_date":
                 return ["local_date", query, False]
-            if topic == "google_schedule" and query in ("today", "tomorrow"):
-                return ["google_schedule", query]
         if query != text:
             calendar = google_schedule.request(query)
             if calendar and calendar[0] == "google_schedule":

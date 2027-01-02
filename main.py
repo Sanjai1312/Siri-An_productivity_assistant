@@ -3,6 +3,7 @@ import ctypes.wintypes
 import html
 import json
 import math
+import os
 import queue
 from pathlib import Path
 import subprocess
@@ -11,6 +12,7 @@ import threading
 import time
 
 sys.coinit_flags = 2
+import workspace_ui
 from PySide6.QtCore import QLocale, QObject, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
@@ -55,7 +57,11 @@ if sys.stdout is None:
     sys.stdout = sys.stderr
 import inputs
 import startup
+import install_qwen3
+from calendar_reminders import CalendarReminders
+from reminder_banner import ReminderBanner
 from agent import Agent
+from image_ui import ImageWait, PicturePanel, Prompt, image_mime
 from brain import MODEL_NAMES, chosen_model
 from chat_render import message_html
 from chats import CHAT_ERRORS, Chats
@@ -259,7 +265,7 @@ class Dashboard(QMainWindow):
         shell.addWidget(self.pages, 1)
         self.views = []
         for i, name in enumerate(
-            ["Assistant", "Memory", "Learning", "Activity", "Settings", "Plugins"]
+            ["Assistant", "Memory", "Learning", "Activity", "Settings", "Plugins", "Planner", "Studio"]
         ):
             b = button(name, lambda _, n=i: self.select(n), "nav")
             b.setCheckable(True)
@@ -346,25 +352,41 @@ class Dashboard(QMainWindow):
         self.update_timer.start(10000)
         self.chat = QTextBrowser()
         self.chat.setObjectName("chat")
-        center.addWidget(self.chat, 1)
+        self.chat_stack = QStackedWidget()
+        self.chat_stack.addWidget(self.chat)
+        self.image_wait = ImageWait()
+        self.chat_stack.addWidget(self.image_wait)
+        center.addWidget(self.chat_stack, 1)
         self.examples = QWidget()
         row = box(self.examples, True)
         center.addWidget(self.examples)
-        for t in ["Open Opera GX", "Open ChatGPT", "Skip Ad", "Help"]:
+        for t in ["Open Opera GX", "Open ChatGPT", "Skip Ad"]:
             row.addWidget(button(t, lambda _, q=t: self.submit(q)))
+        row.addWidget(button("Build app", self.build_app))
+        row.addWidget(button("Projects", self.open_projects))
+        row.addWidget(button("Help", lambda: self.submit("Help")))
         self.model_bar = QWidget()
-        models = box(self.model_bar, True, gap=8)
+        models = box(self.model_bar, True, gap=5)
         models.addWidget(label("MODEL", "label"))
         self.model_buttons = {}
         for mode, tip in (
-            ("adaptive", "7B for everyday chat, 12B for coding and complex questions."),
+            (
+                "adaptive",
+                "7B for everyday tasks, 12B for reasoning, 14B for advanced code and 16B for quick edits.",
+            ),
             ("3b", "Quickest replies and simple code."),
-            ("7b", "Better quality, slower."),
-            ("12b", "Best reasoning for hard problems. Much slower."),
+            ("7b", "Qwen 7B for everyday requests and voice commands."),
+            ("12b", "Mistral Nemo 12B for detailed conversations and reasoning."),
+            ("14b", "Qwen Coder 14B for complex algorithms, reviews and debugging."),
+            ("16b", "DeepSeek Coder V2 Lite 16B for quick coding and edits."),
+            ("qwen3", "Qwen3 14B Abliterated · Q8_0 · local general-purpose model (15.7 GB)."),
         ):
             b = button(
-                MODEL_NAMES[mode], lambda _, m=mode: self.select_model(m), "model"
+                "Qwen3 Q8" if mode == "qwen3" else mode.upper() if mode != "adaptive" else MODEL_NAMES[mode],
+                lambda _, m=mode: self.select_model(m),
+                "model",
             )
+            b.setAccessibleName(MODEL_NAMES[mode])
             b.setCheckable(True)
             b.setToolTip(tip)
             models.addWidget(b)
@@ -372,13 +394,27 @@ class Dashboard(QMainWindow):
         models.addStretch(1)
         center.addWidget(self.model_bar)
         self.sync_model()
+        self.picture = PicturePanel(self)
+        center.addWidget(self.picture)
+        self.setAcceptDrops(True)
         entry = box(h=True)
         center.addLayout(entry)
         self.ptt = QPushButton("Hold Talk")
         self.ptt.pressed.connect(self.push)
         self.ptt.released.connect(self.voice.push.clear)
         entry.addWidget(self.ptt)
-        self.input = QLineEdit()
+        self.attach_button = button("+", self.picture.choose, "model")
+        self.attach_button.setAccessibleName("Attach image")
+        self.attach_button.setToolTip(
+            "Attach PNG or JPEG, drop an image, or paste with Ctrl+V"
+        )
+        entry.addWidget(self.attach_button)
+        self.image_button = button("Draw", self.draw, "model")
+        self.image_button.setToolTip(
+            "Write an image prompt and press Draw, or type /image followed by the description"
+        )
+        entry.addWidget(self.image_button)
+        self.input = Prompt(self.picture)
         self.input.setPlaceholderText("Ask Siri, or type /help")
         self.input.returnPressed.connect(self.send)
         entry.addWidget(self.input, 1)
@@ -392,6 +428,19 @@ class Dashboard(QMainWindow):
         right.addWidget(label("LOCAL MODEL", "label"))
         self.model_status = label("Ready on demand")
         right.addWidget(self.model_status)
+        self.qwen_download = label("", "green")
+        right.addWidget(self.qwen_download)
+        self.qwen_download.hide()
+        self.qwen_target = Path(self.c.get("local_qwen3") or "")
+        if "--smoke" not in sys.argv and install_qwen3.progress(self.qwen_target):
+            self.qwen_timer = QTimer(self)
+            self.qwen_timer.timeout.connect(self.refresh_qwen3)
+            self.qwen_timer.start(10000)
+            self.refresh_qwen3()
+            try:
+                install_qwen3.resume(self.qwen_target)
+            except OSError:
+                self.qwen_download.setText("Qwen3 download paused. Click Qwen3 Q8 to retry.")
         right.addWidget(label("CURRENT TASK", "label"))
         self.state = label("Ready", "green")
         right.addWidget(self.state)
@@ -510,6 +559,9 @@ class Dashboard(QMainWindow):
             "QScrollArea, QScrollArea > QWidget > QWidget {background:#0b101c}"
         )
         self.views[5].addWidget(scroll)
+        self.work_pages = [workspace_ui.Page(self, studio) for studio in (False, True)]
+        for index, page in enumerate(self.work_pages, 6):
+            self.views[index].addWidget(page)
         self.select(0)
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
         menu = QMenu(self)
@@ -532,6 +584,21 @@ class Dashboard(QMainWindow):
         self.login_action.setCheckable(True)
         self.login_action.setChecked(startup.shortcut_path().exists())
         self.login_action.triggered.connect(self.start_at_login)
+        self.reminder_banner = ReminderBanner()
+        self.scheduler = workspace_ui.Scheduler(self)
+        self.reminders = CalendarReminders(
+            self, self.c, self.reminder_banner.notify, self.voice.announce
+        )
+        if "--smoke" in sys.argv:
+            self.reminders.stop()
+        self.reminder_action = menu.addAction("Calendar reminders · 10 minutes before")
+        self.reminder_action.setCheckable(True)
+        self.reminder_action.setChecked(self.reminders.enabled)
+        self.reminder_action.triggered.connect(self.toggle_reminders)
+        self.reminder_speech = menu.addAction("Speak calendar reminders")
+        self.reminder_speech.setCheckable(True)
+        self.reminder_speech.setChecked(self.reminders.spoken)
+        self.reminder_speech.triggered.connect(self.toggle_reminder_speech)
         menu.addSeparator()
         menu.addAction("Stop and disarm", self.cancel)
         menu.addAction("Quit Siri", QApplication.instance().quit)
@@ -569,14 +636,36 @@ class Dashboard(QMainWindow):
             self.wake.setChecked(True)
             self.toggle()
 
+    def refresh_qwen3(self):
+        if self.qwen_target.is_file():
+            self.qwen_timer.stop()
+            self.qwen_download.setText("Qwen3 Q8 ready to select")
+        else:
+            self.qwen_download.setText(install_qwen3.progress(self.qwen_target) or "Qwen3 Q8 unavailable")
+        self.qwen_download.show()
+
     def sync_model(self):
         for mode, b in self.model_buttons.items():
             b.setChecked(mode == chosen_model(self.c))
 
     def select_model(self, mode):
         try:
-            if mode == "12b" and not self.c.get("local_12b"):
-                raise ValueError("Set local_12b in Settings to your 12B model file.")
+            if mode == "qwen3":
+                state = install_qwen3.progress(self.qwen_target)
+                if state:
+                    install_qwen3.resume(self.qwen_target)
+                    self.sync_model()
+                    QMessageBox.information(self, "Qwen3 14B Abliterated", state + ". Select it once verification finishes.")
+                    return
+                if self.c["provider"] not in ("local", "auto"):
+                    raise ValueError("Choose Local in Settings to use Qwen3 Q8.")
+            if (
+                mode in ("12b", "14b", "16b", "qwen3")
+                and not Path(self.c.get("local_" + mode) or "").is_file()
+            ):
+                raise ValueError(
+                    f"Set local_{mode} in Settings to your {mode.upper()} model file."
+                )
             if mode == "3b" and not (HOME / "qwen-3b.gguf").is_file():
                 raise ValueError("Run models.ps1 -Upgrade3B to download the 3B model.")
             config = settings()
@@ -592,7 +681,7 @@ class Dashboard(QMainWindow):
                 return
             self.agent.stop.clear()
             self.agent.pause.clear()
-            self.agent.deadline = time.monotonic() + 90
+            self.agent.deadline = time.monotonic() + (180 if mode == "qwen3" else 90)
             threading.Thread(
                 target=self.agent.brain.preload, args=(True,), daemon=True
             ).start()
@@ -696,6 +785,7 @@ class Dashboard(QMainWindow):
             or self.voice.live()
             or self.input.text()
             or any(self.drafts.values())
+            or any(page.running or page.entry.text() for page in self.work_pages)
         ):
             QMessageBox.information(
                 self,
@@ -711,6 +801,25 @@ class Dashboard(QMainWindow):
         self.check_update()
         self.raise_()
         self.activateWindow()
+
+    def toggle_reminder_speech(self, enabled):
+        try:
+            self.reminders.toggle_speech(enabled)
+            if not enabled:
+                self.voice.cancel_announcements()
+        except OSError:
+            self.reminder_speech.setChecked(self.reminders.spoken)
+            QMessageBox.warning(self, "Calendar", "Could not save the speech setting.")
+
+    def toggle_reminders(self, enabled):
+        try:
+            self.reminders.toggle(enabled)
+            if not enabled:
+                self.voice.cancel_announcements()
+                self.reminder_banner.hide()
+        except OSError:
+            self.reminder_action.setChecked(self.reminders.enabled)
+            QMessageBox.warning(self, "Calendar", "Could not save the reminder setting.")
 
     def start_at_login(self, on):
         try:
@@ -767,6 +876,8 @@ class Dashboard(QMainWindow):
         for i, b in enumerate(self.nav):
             b.setChecked(i == n)
         self.pages.setCurrentIndex(n)
+        if n in (6, 7):
+            self.work_pages[n-6].refresh()
         if n in (1, 2, 3):
             sql = [
                 "select name,value,confidence,expires from memory",
@@ -880,6 +991,7 @@ class Dashboard(QMainWindow):
             self.orb.dismiss()
             self.hide_window_picker()
             self.drafts[self.chat_id] = self.input.text()
+        self.picture.clear()
         self.pending_context = (context, coding)
         self.chat_id = key
         if key is None:
@@ -1079,8 +1191,50 @@ class Dashboard(QMainWindow):
         self.voice.interrupt.set()
         self.voice.push.set()
 
+    def dragEnterEvent(self, event):
+        if image_mime(event.mimeData()):
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        if image_mime(event.mimeData()):
+            self.picture.from_mime(event.mimeData())
+            event.acceptProposedAction()
+
+    def open_projects(self):
+        folder = HOME / "Projects"
+        try:
+            folder.mkdir(exist_ok=True)
+            os.startfile(folder)
+        except OSError as exc:
+            QMessageBox.warning(self, "Projects", str(exc))
+
+    def build_app(self):
+        if self.busy:
+            return
+        text = self.input.text().strip()
+        if text and text != "/build":
+            self.input.setText(text if text.startswith("/build ") else "/build " + text)
+            self.send()
+        else:
+            self.input.setText("/build ")
+            self.input.setFocus()
+
+    def draw(self):
+        if self.busy:
+            return
+        t = self.input.text().strip()
+        if not t:
+            self.input.setText("/image ")
+            self.input.setFocus()
+        elif t != "/image":
+            if not t.startswith("/image "):
+                self.input.setText("/image " + t)
+            self.send()
+
     def send(self):
         t = self.input.text().strip()
+        if not t and self.picture.pending:
+            t = "Describe this image."
         if t:
             self.input.clear()
             self.submit(t)
@@ -1187,6 +1341,7 @@ class Dashboard(QMainWindow):
         self.hide_window_picker()
         self.select(0)
         self.busy = True
+        self.scheduler.idle = time.monotonic()
         self.chat_bar.setEnabled(False)
         self.history_panel.setEnabled(False)
         self.model_bar.setEnabled(False)
@@ -1207,7 +1362,22 @@ class Dashboard(QMainWindow):
         self.plan.clear()
         self.post("You", t)
         self.track_window()
-        self.jobs.put((t, self.previous_window, self.pending_context))
+        self.picture.setEnabled(False)
+        self.attach_button.setEnabled(False)
+        self.image_button.setEnabled(False)
+        self.last_request = t
+        self.jobs.put(
+            (
+                t,
+                self.previous_window,
+                self.pending_context,
+                self.picture.data,
+                self.picture.pending,
+            )
+        )
+        if self.picture.pending:
+            self.picture.pending = False
+            self.picture.info.setText("Temporary image · Ask again")
         self.pending_context = None
 
     def pausing(self, value=None):
@@ -1250,10 +1420,16 @@ class Dashboard(QMainWindow):
             if "--smoke" not in sys.argv:
                 threading.Thread(target=self.agent.brain.preload, daemon=True).start()
             while (t := self.jobs.get()) is not None:
-                text, self.agent.previous_window, context = t
+                if t == "idle-release":
+                    if not self.busy:
+                        self.agent.brain.close()
+                        self.bus.event.emit("MODEL_IDLE", "")
+                    continue
+                text, self.agent.previous_window, context, picture, attached = t
                 if context is not None:
                     self.agent.restore_chat(*context)
-                self.agent.run(text)
+                self.agent.run(text, picture=picture, attached=attached)
+                del picture, t
         finally:
             if self.agent:
                 self.agent.close()
@@ -1281,8 +1457,17 @@ class Dashboard(QMainWindow):
         return False
 
     def event_received(self, key, value):
+        if key == "IMAGE_STARTED":
+            if self.busy and not self.agent.stop.is_set():
+                self.image_wait.begin()
+                self.chat_stack.setCurrentWidget(self.image_wait)
+                self.state.setText("Creating image")
+            return
         if key == "TEAM":
             self.log.append(html.escape(time.strftime("%H:%M:%S   ") + value))
+            return
+        if key == "MODEL_IDLE":
+            self.model_status.setText("Idle · ready on demand")
             return
         if key == "MODEL_ERROR":
             self.model_status.setText(value)
@@ -1412,6 +1597,12 @@ class Dashboard(QMainWindow):
             )
         )
         if key in ("COMPLETED", "FAILED", "CANCELLED", "REVIEW"):
+            if getattr(self.agent, "calendar_task", False):
+                self.reminders.reset()
+            if self.chat_stack.currentWidget() is self.image_wait:
+                self.image_wait.end()
+                self.chat_stack.setCurrentWidget(self.chat)
+                self.input.setFocus()
             if self.dialog:
                 self.dialog.reject()
             self.busy = False
@@ -1419,6 +1610,13 @@ class Dashboard(QMainWindow):
             self.last = value
             self.clear_draft()
             self.post("Siri", value)
+            self.picture.setEnabled(True)
+            self.attach_button.setEnabled(True)
+            self.image_button.setEnabled(True)
+            if key == "COMPLETED" and self.agent.images.output:
+                self.picture.show_image(self.agent.images.output, self.last_request)
+            self.agent.images.output = None
+            self.last_request = ""
             self.chat_bar.setEnabled(True)
             self.history_panel.setEnabled(True)
             self.model_bar.setEnabled(True)
@@ -1462,6 +1660,9 @@ class Dashboard(QMainWindow):
             self.hide()
 
     def shutdown(self):
+        self.reminders.stop()
+        self.scheduler.timer.stop()
+        self.reminder_banner.close()
         self.voice.quit.set()
         self.orb.dismiss()
         self.cancel()

@@ -34,6 +34,8 @@ class Voice:
         self.interrupt = threading.Event()
         self.until = 0
         self.audio = queue.Queue()
+        self.reminder_epoch = 0
+        self.announcing = False
         self.reply_language = ""
         self.model = self.rec = None
         self.owner = None
@@ -50,6 +52,16 @@ class Voice:
         self.interrupt.set()
         if self.c["speak"]:
             self.audio.put((text, self.reply_language))
+
+    def announce(self, text, deadline):
+        # Queue behind the current answer. Use local SAPI and plain text for event names.
+        if self.c["speak"] and not self.quit.is_set():
+            self.audio.put((text, "en", deadline, self.reminder_epoch))
+
+    def cancel_announcements(self):
+        self.reminder_epoch += 1
+        if self.announcing:
+            self.interrupt.set()
 
     def phrases(self, item):
         if isinstance(item, str):
@@ -73,9 +85,17 @@ class Voice:
             item = self.audio.get()
             if item is None:
                 return
-            text, language = item
+            reminder = len(item) == 4
+            if reminder:
+                text, language, deadline, epoch = item
+                if time.time() >= deadline or not self.c["speak"] or epoch != self.reminder_epoch:
+                    continue
+                self.announcing = True
+            else:
+                text, language = item
             self.muted.set()
-            self.emit("TTS", "start")
+            if not reminder:
+                self.emit("TTS", "start")
             self.interrupt.clear()
             try:
                 v = win32com.client.Dispatch("SAPI.SpVoice")
@@ -98,8 +118,10 @@ class Voice:
             except Exception as e:
                 self.emit("MIC", "Speech error " + str(e))
             finally:
+                self.announcing = False
                 self.muted.clear()
-                self.emit("TTS", "end")
+                if not reminder:
+                    self.emit("TTS", "end")
 
     def recognizer(self):
         import vosk

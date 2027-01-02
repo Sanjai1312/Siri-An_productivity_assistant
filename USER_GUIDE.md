@@ -2,6 +2,26 @@
 
 Siri is a Python 3.11 and PySide6 desktop assistant. It runs locally by default. It can plan and perform supported actions with supervision. Read [verification and limits](BUILD_STATUS.md) before relying on an action.
 
+## Build a runnable app
+
+Use **Build app** beside the quick actions, type `/build a tally counter with plus, minus and reset`, or say “Hey Siri, build a calculator with a GUI.” To get a code answer in chat, ask for source code explicitly.
+
+The builder targets small offline browser apps with a graphical interface. It generates markup, CSS, JavaScript and a browser test. Edge runs the test in an isolated session. Siri can revise the code twice after a failure. If checks still fail, the build stays in Projects with its diagnostics and does not launch. A passing smoke test covers only the interactions in `tests.json`.
+
+Click **Projects** for the source, screenshot, test steps and ZIP. Extract the ZIP before using **Launch.exe**, which opens the included page in a dedicated Edge window. You can also open **index.html** directly. Keep the files together. App data lasts for the current session. The builder does not provide native backends, online services or arbitrary package installation. Requests specifying other languages such as Python continue to use coding chat.
+
+## Choosing a local model
+
+Choose **By task** to let Siri select a model. Simple prompts and planning use Qwen 7B. More detailed explanations and reasoning use Mistral Nemo 12B. Short programming requests and routine edits use DeepSeek Coder V2 Lite 16B. Algorithms, debugging, longer programming tasks and code reviews use Qwen2.5 Coder 14B. If only one coder is configured, it takes both roles. With neither configured, code uses the general model.
+
+Click a model size to keep that text model selected across restarts. If a manually selected coding model fails to load, Siri reports the error. In By task mode it can recover with a general model. Image generation uses its separate image settings. Switching releases the previous local model and adds startup time.
+
+**Qwen3 Q8** selects [Huihui Qwen3 14B Abliterated Q8_0](https://huggingface.co/bartowski/huihui-ai_Qwen3-14B-abliterated-GGUF) for local text requests, including coding. The separate 14B button still selects Qwen2.5 Coder. Qwen3 Q8 is manual only. It uses a 4,096-token context by default, with thinking disabled for faster replies. The modification does not guarantee fewer refusals or better accuracy. Tool permissions are unchanged.
+
+For a new installation, run `python install_qwen3.py D:\NOVA\Models` in the Siri environment, then set `local_qwen3` to the full GGUF path in Settings. The installer downloads the pinned 15.7 GB file in resumable ranges, verifies SHA-256 and publishes the final filename only on success. The app resumes a configured partial download at startup. Select Qwen3 Q8 after the status shows it is ready. Loading may be slow on a low-memory system.
+
+The coding models use separate GGUF files. Set `local_14b` and `local_16b` to their full paths in Settings. The initial context for each is 8,192 tokens. The optional benchmark in `check_coders.py` uses quickjs-ng for isolated JavaScript checks. It measures first answers without a review pass. Passing small tests does not establish algorithmic complexity.
+
 ## Using the specialist agents
 
 Watch **Agent activity** while Siri works. The supervisor assigns steps in sequence, and the reviewer checks each result before the next handoff. Try these requests.
@@ -13,6 +33,15 @@ Watch **Agent activity** while Siri works. The supervisor assigns steps in seque
 LeetCode and constraints-based prompts also trigger the extra review for code. Set code_review to false in Settings to skip that model pass. Syntax checks remain active. Coding drafts appear as they stream, while speech waits for the final result. Model review and revision can increase latency and provider usage.
 
 A missing or uncertain result stops the remaining steps. Check the target before issuing another request. Actions already taken stay in effect. Use **Clear activity and learning** to remove remembered check categories. Your saved chats and explicit preferences have separate controls.
+
+## Pictures
+
+- Click **+**, drag in a PNG or JPEG, or paste an image with Ctrl+V. Enter a question and send it. Sending an empty prompt with an attachment asks for a description. Use **Ask** for another question about the picture. The image stays in this chat until you remove it, replace it, change chats or exit.
+- Enter a description and click **Draw**, or say "Hey Siri, draw a sailboat under moonlight." You can also type `/image a red teapot on a table`. Generation uses text only. It does not modify your attachment.
+- Click the preview to enlarge it. **Regenerate** uses a different seed. **Save as** writes a PNG to a new filename. Save before changing chats. Image turns and image bytes are excluded from saved conversation history.
+- The installed local vision model handles attached images even when your text provider is hosted. Set vision to false for OCR only. Review the result before relying on small details or extracted text.
+- Local generation requires the optional `image_setup.ps1` assets and a working Vulkan device or CPU backend. Set `image_quality` to `lightning` for SDXL Lightning (1024 by 1024, four steps). This selection never switches models after an error. In `auto`, Siri checks for Lightning first, then DreamShaper 8, then SD-Turbo. Choose `quality` for DreamShaper 8 (640 by 640, 16 steps) or `fast` for SD-Turbo (512 by 512, two steps by default). Each mode needs its own model file. Generation releases the loaded text model and the next text request loads it again. Use Stop to cancel. During generation, click **Play Snake** and steer with the arrow keys or WASD. Space pauses or resumes the game. Edges wrap around. The game closes when the request ends.
+- Optional hosted generation requires explicitly setting `image_generation` to `openai` and providing OPENAI_API_KEY. Each paid request requires confirmation, including with auto-approval on. Only the prompt is sent. Stopping after submission cannot guarantee cancellation of provider charges.
 
 ## Action approvals
 
@@ -153,6 +182,10 @@ Say “Hey Siri”, wait for the floating orb, then say “Open the WhatsApp” 
 | Check weather | What's the weather like? / Forecast for tomorrow in London |
 | Inspect MCP | /mcp nova |
 | Invoke MCP | /mcp nova system_status |
+| Research a topic | /rag What is quantum computing? |
+| Check recent headlines | /news ISRO |
+| Check a public GitHub release | /release ollama/ollama |
+| Check research sources | /mcp research research_status |
 | Control Windows media | pause music |
 | Control Siri browser media | /player resume |
 | Change volume | set volume to 30 percent |
@@ -221,3 +254,91 @@ The optional test plays public videos with audio in a temporary browser session.
 The suite opens a temporary browser profile and serves a loopback page. Desktop runs a synthesized voice command and opens Calculator. Close Calculator first. Brain checks the local model. Run tests with Siri closed so hotkeys are available. The smoke run writes smoke.png to the local data folder.
 
 Read [architecture](ARCHITECTURE.md), [provider setup](INTEGRATIONS.md), [troubleshooting](TROUBLESHOOTING.md) and [build status](BUILD_STATUS.md).
+
+## Changing Google Calendar events
+
+Ask “Do I have exams this month?” or “Check my calendar for interviews next week.” Siri searches your primary calendar using local dates. Weeks run Monday through Sunday. Follow up with “What about next month?” to keep the same filter. Exam searches flag practicals and assessments separately when their exam status is unclear.
+
+Siri shows a topmost desktop banner and plays a Windows notification sound ten minutes before primary Calendar events, including individual recurring occurrences. All-day reminders arrive at 11:50 PM local time the previous night. Right-click Siri in the system tray to toggle **Calendar reminders · 10 minutes before**. Closing the window keeps Siri running. Quitting from the tray stops reminders.
+
+Siri checks Google about once per minute and keeps the next two hours in memory. If the laptop wakes or Siri starts inside the ten-minute window, it can still remind you before the event starts. With Speech enabled, Siri also reads the event title and local start time aloud using the local Windows voice. Uncheck **Speak calendar reminders** in the tray menu to keep the banner and chime without reading event details aloud. The banner appears near the lower-right corner for 90 seconds or until you dismiss it. It is separate from Windows Notification Center. System volume and sound settings affect the chime. Only hashed occurrence identifiers and timestamps are stored for reminder deduplication.
+
+Use **Plugins → Connect Google** or **Enable event editing**. Choose your Google Desktop OAuth JSON and grant access. Siri changes only your primary calendar. Use the event title and original date when editing.
+
+- Add Study time tomorrow at 3 PM for 30 minutes to my calendar.
+- Move Study time tomorrow to 4 PM.
+- Rename Study time tomorrow to Group study.
+- Delete Group study tomorrow at 4 PM from Google Calendar.
+- Add Campus holiday on January 26 all day to my calendar.
+
+Timed events default to one hour in laptop-local time. Use today, tomorrow, a weekday, a month and day, or YYYY-MM-DD. Say AM or PM or use a 24-hour time with minutes. Change titles and times separately. If multiple events match, repeat the request with the start time. Deleting requires confirmation even with Auto-approve enabled. Changes to a repeating event apply only to the matching occurrence. Use Google Calendar directly for invitations, shared events or series-wide changes.
+
+## Planner and Studio
+
+Select **Planner** in the sidebar. Use **New task** to set a priority, duration and optional local deadline. Pick a task to edit or complete it. **Commands** shows examples you can type or say. Use the ID from your own Planner in place of each example number.
+
+| Goal | Example |
+| --- | --- |
+| Add work | Add task finish lab report due tomorrow at 4 pm high for 45 minutes |
+| Split work | Add subtask to 1 proofread |
+| Review the day | Plan today |
+| Check tomorrow | Plan tomorrow |
+| Get weather and a plan | Morning briefing |
+| Focus | Start focus timer for 25 minutes |
+| Record a habit | Add habit Walk |
+| Check in | Log habit 3 |
+| Review progress | Weekly review |
+| Remember a decision | Save project note Use SQLite for the prototype |
+| Find local content | Search workspace prototype |
+| Ask the local model | Ask my notes which database did I choose? |
+| Remove a stored copy | Forget document 9 |
+| Study | Quiz from notes operating systems |
+| Practice oral exams | Viva from notes database design |
+| Schedule revision | Revision plan graphs, trees, sorting by 2027-12-15 |
+| Track attendance and grades | Add course Algorithms 32/40 4 9 |
+| Make a card | Add flashcard CPU stands for what? \| Central processing unit |
+| Practice a card | Quiz me |
+| Reveal the answer | Show answer 7 |
+| Schedule the next review | Card 7 easy |
+| Export a checklist | Export tasks as html |
+
+Plans use your primary Google Calendar and suggest open periods between 08:00 and 21:00. They do not create calendar events. All-day events block the day. If Calendar cannot be checked, Planner shows your backlog. Set a deadline to receive a reminder ten minutes before it or at the next check if overdue. Siri must be running, including in the tray. Focus timers also work in the tray. The optional briefing runs once between 07:00 and noon, with a review between 19:00 and 23:00. Enabling it allows background Calendar and configured city weather lookups. Speech follows Siri's speech preference.
+
+Course inputs are sessions attended/held, credits and grade points out of ten. Reuse the same course name to update it. Flashcard ratings are again, good and easy. Choose a future revision date and separate topics with commas.
+
+**Import text** stores a local copy of readable PDF, DOCX, TXT or Markdown text. Extraction is limited to 12 MB, 40 PDF pages and 150,000 characters. Scans need OCR first. Notes, documents, tasks and study record contents use Windows account encryption. These commands stay out of ordinary chat history. Forgetting a document removes the Planner copy only. Semantic search reranks up to 128 candidate passages and returns up to four. On a new installation, select **Install local semantic search** if offered. Without the model, keyword search still works. The local model can make mistakes, so check the included excerpts.
+
+**Export tasks** and **Export notes** support HTML, DOCX, PPTX and XLSX. Confirm to write an unencrypted copy under %LOCALAPPDATA%\NOVA\Exports. Open an HTML copy on a phone for a portable checklist. Checkmarks in that copy do not sync.
+
+### Studio
+
+Choose an account and select **Connect**. For Google, connect Calendar in Plugins first. Enable the corresponding Gmail, Drive, Docs, Sheets or Tasks API in the same Google Cloud project and approve each desired service separately. For GitHub use a personal token with notification read access. For Notion use an integration token and share the desired pages with the integration. Disconnect removes the local credential. Revoke provider access separately if needed.
+
+| Service | Example |
+| --- | --- |
+| Gmail | Inbox digest |
+| Gmail | Draft email person@example.com \| Subject \| Text |
+| Gmail | Archive mail MESSAGE_ID |
+| Drive | Drive search lecture |
+| Docs | Google doc Title \| Content |
+| Docs | Append doc DOCUMENT_ID \| Paragraph |
+| Sheets | Append sheet SPREADSHEET_ID \| First cell \| Second cell |
+| Google Tasks | Sync Google Tasks |
+| GitHub | GitHub notifications |
+| Notion | Notion search prototype |
+
+Inbox digest lists up to six unread subjects and available snippets. Drafts stay unsent. Remote writes and task sync require explicit approval. Sync creates a dedicated Siri list visible in Google Tasks on your phone. Run sync again to exchange titles, completion and dates. Times, priorities and parent links stay local. New phone dates default to 18:00. Conflicts require review. Deletions are not propagated.
+
+For Siri-built web projects, use **Snapshot** before editing. **Restore** saves the current source first and restores the latest source and tests. Rebuild any packaged copies separately. **Test** runs the saved UI tests in an offline browser. **Git status** reads an existing project repository. Studio also shows processor and memory use when opened. Optional idle unloading releases the local language model after 15 minutes without a task. Below 2 GiB of available RAM, new model sessions use at most 4096 context tokens unless memory_guard is disabled in settings.
+
+For a visual click with an explicit follow-up check, use **/visual_click "Window title" "Button text" "Expected new text"**. Siri checks for newly visible text without repeating the click. Visible text alone cannot verify a remote transaction.
+
+## Mobile control with TwinDesk
+
+Use **Studio → Open TwinDesk** for the verified 3.6.5 portable Windows build if present. Otherwise launch [TwinDesk](https://github.com/InukaAsith/TwinDesk/releases) yourself. Use the standard Android app, open Connection, then pair by QR or Nearby. Compare the displayed codes on both devices. Only pair a device you recognize.
+
+In TwinDesk, open **General → Plugins & Modules → Open → Browse**, install **AI agents** and restart TwinDesk if requested. Turn on **Let AI agents use TwinDesk** and choose **Let an agent ask to be added**. In Siri select **Studio → Connect TwinDesk**, compare the code with the prompt in TwinDesk, and accept only if they match. Choose **Phone status** to verify. The phone and computer must stay connected. The mobile agent uses the local TwinDesk MCP server and protects its agent key with Windows account encryption.
+
+Start with device status only. Choose other permissions in TwinDesk as needed. If multiple Android phones are visible, limit Siri to one phone there before sending actions. Remove Siri in TwinDesk to revoke access.
+
+Try “What is my phone battery?”, “Open Maps on my phone”, “Pause music on my phone”, “Turn on my phone flashlight”, “Ring my phone”, “Stop ringing my phone”, “Check phone notifications”, “Check missed calls”, “Copy to phone shopping list” or “Send file C:\Example\report.pdf to my phone”. TwinDesk requires separate app, file and Android permissions for some operations. An accepted command does not confirm its physical effect. Check the phone before retrying. Notification text stays out of the model context.

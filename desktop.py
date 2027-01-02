@@ -335,7 +335,7 @@ def changed(before):
     return "Screen changed · intended effect unverified"
 
 
-def vision(a, title, question, click=False):
+def vision(a, title, question, click=False, expected=""):
     h = target(title)
     focus(h)
     from perception import describe, frame, guarded_click, locate
@@ -346,12 +346,23 @@ def vision(a, title, question, click=False):
     hits = locate(img, question)
     if len(hits) != 1:
         raise ValueError("No unique visible text match. Choose the exact label.")
+    if expected and locate(img, expected):
+        raise ValueError("Expected text already visible. No click made.")
     x, y = hits[0]
     a.approve(f'Click "{question}" in {title} at ({x + rect[0]}, {y + rect[1]})?')
     focus(h)
     guarded_click(a, h, (x, y), img, rect)
     time.sleep(0.65)
     after, _ = frame(h)
+    if expected:
+        for attempt in range(3):
+            a.check()
+            if locate(after, expected):
+                return "Verified new visible text · " + expected
+            if attempt < 2:
+                time.sleep(0.45)
+                after, _ = frame(h)
+        return "Expected text unverified. No click retry."
     if after.size == img.size and not ImageChops.difference(img, after).getbbox():
         raise ValueError("Window unchanged. No retry.")
     return "Target window changed · intended effect unverified"

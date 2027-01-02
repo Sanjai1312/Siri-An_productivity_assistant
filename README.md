@@ -2,14 +2,20 @@
   <img src="docs/banner.png" width="100%" alt="Siri for Windows — Voice, chat and control for your PC">
 </h1>
 
+<h2 align="center"><a href="https://siri-workflow.vercel.app/">Explore Siri’s interactive multi-agent flowchart ↗</a></h2>
+
+<p align="center">
+  <a href="https://siri-workflow.vercel.app/"><img src="docs/workflow-preview.svg" width="100%" alt="Open the live Siri architecture map and animate a command from voice or chat through the supervisor, specialist tools and review"></a>
+</p>
+
+<p align="center">Pick a sample command, pause the animation, and click any Python file to inspect its source. <a href="https://github.com/Sanjai1312/Siri-An_productivity_assistant/raw/refs/heads/main/docs/Siri-Workflow.html">Download the offline map</a></p>
+
 <p align="center">
   <a href="https://github.com/Sanjai1312/Siri-An_productivity_assistant/releases/latest/download/Siri-Setup-x64.exe"><strong>Download for Windows</strong></a> &nbsp; · &nbsp;
   <a href="#quick-start">Quick start</a> &nbsp; · &nbsp;
   <a href="#try-it">Try it</a> &nbsp; · &nbsp;
   <a href="#voice-and-languages">Voice</a> &nbsp; · &nbsp;
   <a href="#local-models">Models</a> &nbsp; · &nbsp;
-  <a href="https://github.com/Sanjai1312/Siri-An_productivity_assistant/raw/refs/heads/main/docs/Siri-Workflow.html">Download workflow</a> &nbsp; &middot; &nbsp;
-  <a href="https://siri-workflow.vercel.app/"><strong>Live workflow</strong></a> &nbsp; &middot; &nbsp;
   <a href="#how-it-works">Architecture</a> &nbsp; · &nbsp;
   <a href="USER_GUIDE.md">User guide</a> &nbsp; · &nbsp;
   <a href="TROUBLESHOOTING.md">Troubleshooting</a>
@@ -86,7 +92,10 @@ Choose a mode above the message box. Check **Local model** on the right to see w
 | **Fastest · 3B** | Qwen2.5 3B | Everyday chat and short answers |
 | **Balanced · 7B** | Qwen2.5 7B | Longer explanations and code edits |
 | **Hard problems · 12B** | Mistral NeMo 12B | Detailed reasoning and coding with 12B pinned for local text requests |
-| **By task** | 7B or 12B | Automatic selection for routine and demanding requests |
+| **Advanced coding · 14B** | Qwen2.5 Coder | Larger code edits and debugging |
+| **Efficient coding · 16B** | DeepSeek Coder V2 Lite | Iterative coding tasks |
+| **Qwen3 Q8** | Qwen3 14B Q8_0 | Optional local model |
+| **By task** | Available local models | Automatic selection for routine and demanding requests |
 
 <details>
 <summary><strong>Set up the optional 7B and 12B models</strong></summary>
@@ -115,11 +124,15 @@ See [integration setup](INTEGRATIONS.md) for Vulkan, provider options and model 
 
 ## How it works
 
+The [live map](https://siri-workflow.vercel.app/) follows the current source tree. Try **Draft hello to Alex on WhatsApp** to see the desktop chat checks, **Sync Google Tasks** to trace a connected account request, or **Research solar energy** to follow the retrieval server and search providers. The examples run entirely in your browser and never access your accounts.
+
+The latest source also includes TwinDesk mobile control, calendar reminders, local image generation and a project builder. Some features need separate setup and may be newer than the Windows release.
+
 [![Siri architecture showing the task queue, agent, permission checks, model router, memory, tools and response signals](docs/architecture.png)](docs/architecture.png)
 
 Siri uses a **multi-agent supervisor** to coordinate specialist agents. They share one model router and run in sequence to limit memory use. Direct commands can skip model inference. The supervisor checks permissions and stops dependent steps if a prerequisite fails.
 
-Try **Write a Python function and verify it** in the [interactive flowchart](https://siri-workflow.vercel.app/). Watch the coding agent draft a solution, the reviewer flag a problem and the coding agent revise it. This example simulates the handoffs. Siri checks Python syntax without running generated programs.
+Try **Write a Python function and verify it** in the [interactive flowchart](https://siri-workflow.vercel.app/). Watch the coding agent draft a solution, the reviewer flag a problem and the coding agent revise it. This example simulates the handoffs. In this code-reply path, Siri checks Python syntax without running the program.
 
 [Explore the animated workflow online](https://siri-workflow.vercel.app/) or [download the offline version](https://github.com/Sanjai1312/Siri-An_productivity_assistant/raw/refs/heads/main/docs/Siri-Workflow.html) for your browser. Follow a simulated command through the Python files, pause at any step, or select a file to inspect its source.
 

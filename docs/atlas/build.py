@@ -104,6 +104,7 @@ for key, t in trees.items():
         },
         "agent": {
             "self.supervisor": "supervisor",
+            "self.images": "image_tools",
             "self.browser": "browser",
             "self.library": "library",
             "self.store": "store",
@@ -179,6 +180,7 @@ for key, t in trees.items():
                     "self": "agent",
                     "self.brain": "brain",
                     "self.launcher": "installed_apps",
+                    "self.images": "image_tools",
                 }.get(prefix, aliases.get(prefix, ("agent",))[0])
                 add(key, dest, "tool", name.lineno, name.value + " → " + target)
                 tools.append([name.value, dest, handler, name.lineno, target])
@@ -193,6 +195,12 @@ def line(key, needle):
 
 for a, b, token, label in [
     ("agent", "main", "self.ask(mask_keys", "Approval callback → Dashboard.ask"),
+    ("research", "agent", "host.mcp(", "Call the research MCP tool through the host"),
+    ("install_memory", "work_files", "onnx/model_quantized.onnx", "Encoder weights on disk"),
+    ("install_qwen3", "brain", "Q8_0.gguf", "Optional local model on disk"),
+    ("calendar_reminders", "reminder_banner", "self.notify(heading", "Floating notification callback"),
+    ("calendar_reminders", "voice", "self.announce(", "Spoken reminder callback"),
+    ("integrations", "rag_server", "rag_server.py", "Research MCP subprocess"),
     ("integrations", "server", "server.py", "MCP subprocess · stdio"),
     (
         "installer/build",
@@ -203,7 +211,7 @@ for a, b, token, label in [
     ("installer/provision", "main", "import main", "Runtime import smoke check"),
     ("main", "voice", "self.voice.start()", "Listener and speech threads"),
     ("install_tinyasr", "tiny_asr", "tinyasr_models.json", "Model packs on disk"),
-    ("main", "agent", "self.jobs.put((t", "Job queue → worker → Agent.run"),
+    ("main", "agent", "self.jobs.put(", "Job queue → worker → Agent.run"),
     (
         "main",
         "voice",

@@ -7,11 +7,11 @@ tiny_asr|def transcribe(|On the TinyASR path, decode samples with the selected l
 voice|self.emit("HEARD"|Send the text and listening epoch together through the event callback.
 main|if key == "HEARD"|The dashboard checks the epoch before it accepts the transcript.
 main|def submit(|Voice and typed input converge here.
-main|self.jobs.put((t|Queue the request with the previous window and conversation context.
-main|self.agent.run(text)|The worker runs the agent away from the Qt interface thread.
+main|self.jobs.put(|Queue the request with the previous window and conversation context.
+main|self.agent.run(text,|The worker runs the agent away from the Qt interface thread.
 @Code reply|Create a calculator using Python
 main|def submit(|Collect the prompt and prepare the active conversation.
-main|self.agent.run(text)|The worker hands the prompt to the agent.
+main|self.agent.run(text,|The worker hands the prompt to the agent.
 agent|def run(|Resolve pending choices and context before normal planning.
 agent|if coding_request(t, self.code_active)|An explicit coding request or coding follow-up goes to the answer path.
 supervisor|def answer(|Select the response agent.
@@ -82,3 +82,31 @@ integrations|async def invoke(|Start the local server using the configured trans
 integrations|async def _call(|Initialize a client session and request the named tool.
 server|def system_status(|The server checks local policy and records the request.
 integrations|def status(|Read system information and return it through the session.
+
+@WhatsApp Desktop|Draft hello to Alex on WhatsApp
+whatsapp_desktop|def request(|Extract the requested action, contact and message.
+agent|self.private_step = (|Bind the operation to the original request.
+agent|self.supervisor.execute([self.private_step])|Pass the matched action to the supervisor.
+whatsapp_desktop|def run(|Use desktop automation to verify the target chat before entering a draft.
+@Mobile control|Read phone battery through TwinDesk
+mobile_agent|def request(|Recognize a phone status request.
+agent|self.private_step = (|Keep the phone request on the dedicated route.
+mobile_agent|def run(|Locate the TwinDesk connection.
+mobile_agent|def operate(|Select the paired device and inspect status.
+@Research|Follow a public search
+research|def answer(|Prepare a retrieval request.
+research|host.mcp(|Ask the host for the research retrieval tool.
+integrations|from rag_server import retrieve|The built-in path can call retrieval directly.
+rag_server|def retrieve(|Check the query and choose a source.
+free_search|def candidates(|Check the local search budgets and available providers.
+rag_server|def rank(|Rank evidence before returning it.
+@Google Tasks|Sync a connected workspace
+productivity|def request(|Recognize the workspace command.
+productivity|def run(|Delegate the external operation.
+work_links|def invoke(|Check the connection and handle service errors.
+work_links|def perform(|Run the selected service action.
+@Calendar reminder|Deliver an upcoming event alert
+calendar_reminders|def poll(|Check the primary calendar for upcoming events.
+calendar_reminders|self.notify(heading|Request a visible reminder before recording delivery.
+reminder_banner|def notify(|Show the floating alert.
+calendar_reminders|self.announce(|Queue a spoken announcement when enabled.

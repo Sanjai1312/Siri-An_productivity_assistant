@@ -126,7 +126,7 @@ class Supervisor:
             )
             host.store.agent_outcome(actor.name, task.tool, finding.issue)
             self.report("Reviewer", finding.note or f"{task.tool} returned a result")
-            host.previous = "" if task.tool == "google_schedule" else value
+            host.previous = "" if task.tool in ("google_schedule", "calendar_change", "workspace", "mobile", "whatsapp") else value
             results.append(value)
             if finding.issue or self.incomplete:
                 self.incomplete = True

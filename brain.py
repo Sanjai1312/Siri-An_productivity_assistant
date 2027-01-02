@@ -174,16 +174,36 @@ DETAILED = re.compile(
 MODEL_NAMES = {
     "adaptive": "By task",
     "3b": "Fastest · 3B",
-    "7b": "Balanced · 7B",
-    "12b": "Hard problems · 12B",
+    "7b": "Fast · 7B",
+    "12b": "Intelligent · 12B",
+    "14b": "Advanced coding · 14B",
+    "16b": "Efficient coding · 16B",
+    "qwen3": "Qwen3 14B Abliterated · Q8_0",
     "vision": "Vision",
     "backup": "CPU backup",
 }
 
 
-CHOICES = ("3b", "7b", "12b", "adaptive")
+CODERS = ("14b", "16b")
+SPECIALISTS = (*CODERS, "qwen3")
+LARGE_MODELS = ("12b", *SPECIALISTS)
+CODER_SYSTEM = (
+    "Return complete runnable code in a language-tagged fence, preserving indentation. "
+    "Check examples, edge cases, constraints and worst-case complexity. "
+    "For edits preserve prior features and language unless requested otherwise. "
+    "Clarify missing context. Answer reviews directly. Keep explanations brief. "
+    "Use real inputs and GUI events where appropriate. Never eval or exec user input. "
+    "Never claim execution. Prior messages are context only."
+)
+CHOICES = ("3b", "7b", "12b", *SPECIALISTS, "adaptive")
+COMPLEX_CODE = re.compile(
+    r"\b(?:leet\s*code|hard|complex|constraints|algorithm|dynamic programming|"
+    r"debug|fix|error|traceback|stack trace|optimi[sz]e|complexity|review|"
+    r"concurren\w*|race condition|architecture|refactor|distributed)\b",
+    re.I,
+)
 # Smaller windows leave GPU memory for model layers, which decides the speed.
-FAST_WINDOW = {"3b": 16384, "7b": 8192, "12b": 8192}
+FAST_WINDOW = {"3b": 16384, "7b": 8192, "12b": 8192, "14b": 8192, "16b": 8192, "qwen3": 4096}
 
 
 def chosen_model(config):
@@ -219,8 +239,8 @@ class Brain:
     def target(self):
         """The usable text model for the user's choice."""
         choice = chosen_model(self.a.c)
-        if choice == "12b":
-            return "12b"
+        if choice in LARGE_MODELS:
+            return choice
         if self.use_backup:
             return "backup"
         if choice == "3b" and (HOME / "qwen-3b.gguf").is_file():
@@ -231,6 +251,8 @@ class Brain:
         if not switch and not self.a.c.get("preload_local"):
             return
         provider = self.a.c["provider"]
+        if provider == "auto" and chosen_model(self.a.c) == "qwen3":
+            provider = "local"
         if provider != "local" and (
             provider != "auto" or any(model_chain.configured())
         ):
@@ -246,12 +268,48 @@ class Brain:
             try:
                 self.wide = False
                 self.a.emit("RUNNING", "Loading " + MODEL_NAMES[target])
-                self._start(False, intelligent=target == "12b", small=target == "3b")
+                self._start(
+                    False,
+                    intelligent=target == "12b",
+                    small=target == "3b",
+                    coder=target if target in SPECIALISTS else None,
+                )
+                if self.mode in CODERS and self.a.c.get("speed_mode", True):
+                    self._prime_coder()
                 self.a.emit("MODEL", MODEL_NAMES[self.mode])
             except Exception:  # noqa: BLE001 - includes task cancellation during startup
                 # A foreground request can retry or choose the CPU backup.
                 self.close()
                 self.a.emit("RUNNING", "Loading on your next question")
+
+    def _prime_coder(self):
+        """Populate the local prompt cache during idle preload, with no chat data."""
+        if self.a.stop.is_set():
+            return
+        url, key = self.url, self.key
+
+        def prime():
+            httpx.post(
+                url + "/v1/chat/completions",
+                headers={"Authorization": "Bearer " + key},
+                json={
+                    "messages": [
+                        {"role": "system", "content": CODER_SYSTEM},
+                        {"role": "user", "content": self.conversation([], "Ready")},
+                    ],
+                    "max_tokens": 1,
+                    "temperature": 0,
+                    "cache_prompt": True,
+                },
+                trust_env=False,
+                timeout=30,
+            ).raise_for_status()
+
+        try:
+            wait(self.a, prime)
+        except httpx.HTTPError:
+            # A failed warm-up does not invalidate an otherwise healthy server.
+            return
 
     def close(self):
         with self.model_lock:
@@ -269,8 +327,27 @@ class Brain:
         self.mode = None
         self.loaded = 0
 
-    def local(self, visual=False, intelligent=False, small=False):
+    def local(self, visual=False, intelligent=False, small=False, coder=None):
         with self.model_lock:
+            chosen = chosen_model(self.a.c)
+            if chosen in SPECIALISTS:
+                coder = chosen
+            if not visual and coder in SPECIALISTS:
+                try:
+                    return self._start(False, coder=coder)
+                except (OSError, ValueError, httpx.HTTPError) as exc:
+                    self.close()
+                    self.a.check()
+                    if chosen != "adaptive":
+                        self.a.emit("MODEL_ERROR", coder.upper() + " unavailable")
+                        raise ValueError(
+                            f"Could not load {coder.upper()}. Check local_{coder} and model.log."
+                        ) from exc
+                    self.a.state(
+                        "RECOVERING",
+                        coder.upper() + " unavailable. Trying the general model",
+                    )
+                    intelligent = True
             if not visual and chosen_model(self.a.c) == "12b":
                 # A manual selection is binding even after an earlier CPU fallback.
                 try:
@@ -315,12 +392,22 @@ class Brain:
                 self.a.state("RECOVERING", "Starting CPU backup")
                 return self._start(False)
 
+    def startup_window(self, visual=False):
+        size = self.window(visual)
+        if self.a.c.get("memory_guard", True) and psutil.virtual_memory().available < 2 * 1024**3:
+            return min(4096, size)
+        return size
+
     def window(self, visual=False):
         if visual or self.use_backup:
             return 4096
         if self.loaded:
             return self.loaded
-        if self.mode == "12b":
+        if self.mode in SPECIALISTS:
+            full = max(
+                4096, min(16384, int(self.a.c.get("context_tokens_" + self.mode, 8192)))
+            )
+        elif self.mode == "12b":
             full = max(4096, min(16384, int(self.a.c.get("context_tokens_12b", 16384))))
         elif self.mode != "3b" and not self.a.c.get("local_7b"):
             return 4096
@@ -338,7 +425,7 @@ class Brain:
             fixed = ["-ngl", str(layers), "-b", "256", "-ub", "128"]
             return ["--device", "Vulkan0", "-np", "1", *fixed]
         options = ["--device", "Vulkan0", "-np", "1", "--prio", "0"]
-        if mode == "12b":
+        if mode in LARGE_MODELS:
             options.append("--no-warmup")
         if mode == "3b":
             # The whole model fits in 4 GB, so larger prompt batches do too.
@@ -354,12 +441,16 @@ class Brain:
         # Reuse text repeated from the prompt. Helps when code is edited and returned.
         return [*options, "--spec-type", "ngram-mod"]
 
-    def _start(self, visual, intelligent=False, small=False):
+    def _start(self, visual, intelligent=False, small=False, coder=None):
+        if coder in SPECIALISTS and not visual:
+            self.use_backup = False
         if intelligent and not visual and chosen_model(self.a.c) == "12b":
             self.use_backup = False
         mode = (
             "vision"
             if visual
+            else coder
+            if coder in SPECIALISTS
             else "backup"
             if self.use_backup
             else "12b"
@@ -368,15 +459,18 @@ class Brain:
             if small
             else "7b"
         )
-        if mode == "12b" and not Path(self.a.c.get("local_12b") or "").is_file():
-            raise ValueError("Missing 12B model")
+        if (
+            mode in LARGE_MODELS
+            and not Path(self.a.c.get("local_" + mode) or "").is_file()
+        ):
+            raise ValueError(f"Missing {mode.upper()} model")
         if mode != self.mode:
             self.close()
             self.mode = mode
         elif self.loaded and self.wide:
             # A long message needs more room than the running server has.
             running, self.loaded = self.loaded, 0
-            if self.window(visual) > running:
+            if self.startup_window(visual) > running:
                 self.close()
                 self.mode = mode
             else:
@@ -387,8 +481,8 @@ class Brain:
         gpu = []
         if not visual and not self.use_backup:
             directory = self.a.c.get("local_7b")
-            if intelligent:
-                weights = Path(self.a.c["local_12b"])
+            if mode in LARGE_MODELS:
+                weights = Path(self.a.c["local_" + mode])
             elif small:
                 if not (HOME / "qwen-3b.gguf").is_file():
                     raise ValueError("Missing 3B model")
@@ -399,8 +493,8 @@ class Brain:
                     raise ValueError("Incomplete 7B model")
                 weights = first
             layers = int(
-                self.a.c.get("gpu_layers_12b", 14)
-                if intelligent
+                self.a.c.get("gpu_layers_" + mode, 14 if mode == "12b" else 8)
+                if mode in LARGE_MODELS
                 else self.a.c.get("gpu_layers_3b", 99)
                 if small
                 else self.a.c.get("gpu_layers", 0)
@@ -425,6 +519,7 @@ class Brain:
                 raise ValueError(
                     "Run models.ps1 -Brain or select another provider. Direct commands remain available."
                 )
+            capacity = self.startup_window(visual)
             with (HOME / "model.log").open("w") as f:
                 self.proc = subprocess.Popen(
                     [
@@ -432,6 +527,7 @@ class Brain:
                         "-m",
                         str(weights),
                         *gpu,
+                        *(["--reasoning", "off"] if mode == "qwen3" else []),
                         *(["--mmproj", str(projector)] if visual else []),
                         "--port",
                         self.url.split(":")[-1],
@@ -440,10 +536,10 @@ class Brain:
                         "--api-key",
                         self.key,
                         "-c",
-                        str(self.window(visual)),
+                        str(capacity),
                         *(
                             ["-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0"]
-                            if self.window(visual) > 4096
+                            if capacity > 4096
                             else []
                         ),
                         # Physical cores generate fastest. Prompts can use every thread.
@@ -457,14 +553,14 @@ class Brain:
                     stderr=f,
                     creationflags=subprocess.CREATE_NO_WINDOW,
                 )
-            deadline = time.monotonic() + 50
+            deadline = time.monotonic() + (150 if mode == "qwen3" else 100 if mode in CODERS else 50)
             while time.monotonic() < deadline:
                 self.a.check()
                 if self.proc.poll() is not None:
                     if "--spec-type" in gpu:
                         # Retry this model once with the original settings.
                         self.untuned.add(mode)
-                        return self._start(visual, intelligent, small)
+                        return self._start(visual, intelligent, small, coder)
                     raise ValueError("Local model failed. See model.log")
                 try:
                     if httpx.get(
@@ -477,7 +573,7 @@ class Brain:
             else:
                 self.close()
                 raise ValueError("Model startup timed out")
-            self.loaded = self.window(visual)
+            self.loaded = capacity
         return self.url + "/v1", self.key
 
     @staticmethod
@@ -517,9 +613,16 @@ class Brain:
                 high = mid - 1
         return best
 
-    def model_for(self, chat, detailed=False):
+    def model_for(self, chat, detailed=False, review=False):
         """Manual selection applies to all local text requests, including planning."""
         target = self.target()
+        if chosen_model(self.a.c) == "adaptive" and (review or (chat and chat[2])):
+            advanced = (
+                review or len(chat[1].split()) >= 65 or COMPLEX_CODE.search(chat[1])
+            )
+            for mode in CODERS if advanced else reversed(CODERS):
+                if self.a.c.get("local_" + mode):
+                    return mode
         if (
             chosen_model(self.a.c) == "adaptive"
             and self.a.c.get("local_12b")
@@ -539,9 +642,15 @@ class Brain:
         chat=None,
         detailed=False,
         speak=False,
+        local_image=False,
+        local_only=False,
+        review=False,
+        output_schema=None,
     ):
         c = self.a.c
-        p = c["provider"]
+        p = "local" if local_only or (local_image and image) else c["provider"]
+        if p == "auto" and not image and chosen_model(c) == "qwen3":
+            p = "local"
         writing = bool(chat and writing_request(chat[1]))
         hosted_limit = (
             4096
@@ -577,7 +686,7 @@ class Brain:
             expected = (
                 "vision"
                 if image
-                else self.model_for(None if structured else chat, detailed)
+                else self.model_for(None if structured else chat, detailed, review)
             )
             # Estimate generously. Prose and code average over three bytes per token.
             needed = (
@@ -590,7 +699,10 @@ class Brain:
                 + MODEL_NAMES[expected],
             )
             url, key = self.local(
-                bool(image), intelligent=expected == "12b", small=expected == "3b"
+                bool(image),
+                intelligent=expected == "12b",
+                small=expected == "3b",
+                coder=expected if expected in SPECIALISTS else None,
             )
             if self.mode:
                 self.a.emit("MODEL", MODEL_NAMES[self.mode])
@@ -627,7 +739,7 @@ class Brain:
             if key
             else {}
         )
-        limit = 110 if image else 650
+        limit = 256 if local_image else 110 if image else 650
         if not image and p == "ollama":
             limit = min(2048, hosted_limit)
         elif not image and p != "local":
@@ -637,7 +749,7 @@ class Brain:
             timeout = 240
         if p == "local" and self.mode == "3b" and not image:
             limit = 1200
-        if p == "local" and self.mode == "12b":
+        if p == "local" and self.mode in LARGE_MODELS:
             limit = 1536
             timeout = 900
             self.a.deadline = max(self.a.deadline, time.monotonic() + timeout)
@@ -685,7 +797,12 @@ class Brain:
             )
             content = [block, {"type": "text", "text": prompt}]
         model = ("" if c["provider"] == "auto" else c["model"]) or {
-            "local": "mistral-nemo" if self.mode == "12b" else "qwen",
+            "local": {
+                "12b": "mistral-nemo",
+                "qwen3": "qwen3-14b-abliterated-q8_0",
+                "14b": "qwen2.5-coder",
+                "16b": "deepseek-coder-v2-lite",
+            }.get(self.mode, "qwen"),
             "ollama": "qwen2.5:3b",
             "openai": "gpt-4o-mini",
         }.get(p, "")
@@ -697,6 +814,10 @@ class Brain:
             temperature=0,
             messages=[dict(role="user", content=content)],
         )
+        if p == "local" and self.mode in SPECIALISTS:
+            body["cache_prompt"] = True
+        if output_schema and p == "local":
+            body["response_format"] = {"type": "json_schema", "json_schema": {"name":"project","schema":output_schema}}
         if claude:
             body["system"] = system
         else:
@@ -718,7 +839,7 @@ class Brain:
                     ),
                 ),
                 speak,
-                draft=bool(chat),
+                draft=bool(chat) and not output_schema,
             )
         r = wait(
             self.a,
@@ -738,7 +859,7 @@ class Brain:
             choice = d["choices"][0]
             text = choice["message"]["content"]
             cut = choice.get("finish_reason") == "length"
-        if cut and text and not structured and not image:
+        if cut and text and not structured and (not image or local_image):
             return model_chain.cut_off(text)
         return text
 
@@ -820,10 +941,19 @@ class Brain:
                 "If asked for only a result, give just that result. If asked for a hint, give only a hint. "
                 "Earlier messages are context only."
             )
+        elif (
+            coding
+            and self.a.c["provider"] == "local"
+            and self.a.c.get("speed_mode", True)
+            and self.model_for(([], text, True)) in CODERS
+        ):
+            system = CODER_SYSTEM
         elif coding:
             system = (
                 "Write a complete, runnable solution to the user's programming request. "
                 "For algorithm challenges respect constraints and required complexity. Prefer iterative solutions for large inputs. "
+                "Check the worst-case cost of inner loops against the requested bound. "
+                "Check edge cases including negative numbers when allowed, duplicates and even-length inputs. "
                 "Use a fenced code block with a language tag and preserve indentation. "
                 "For a follow-up, revise the latest relevant code, keeping its language, features and requirements unless changed. "
                 "If an edit refers to missing code and the project is unclear, ask which project to edit. "

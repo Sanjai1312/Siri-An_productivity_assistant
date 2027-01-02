@@ -236,6 +236,7 @@ class ReviewAgent:
                 data,
                 structured=True,
                 detailed=True,
+                review=True,
             )
             obj = json.loads(raw)
             if not isinstance(obj, dict) or set(obj) != {"verdict"}:
@@ -331,14 +332,22 @@ def specialists():
             "Desktop",
             "open_app windows window controls desktop input_control volume media media_key shutdown_pc calculate operate",
         ),
-        ToolAgent("Vision", "screen visual_click screenshot page_vision skip_ad"),
+        ToolAgent(
+            "Vision", "screen visual_click screenshot page_vision skip_ad analyze_image"
+        ),
+        ToolAgent("Image generation", "generate_image"),
+        ToolAgent("Productivity", "workspace"),
+        ToolAgent("Mobile control", "mobile"),
+        ToolAgent("WhatsApp Desktop", "whatsapp"),
+        ToolAgent("App builder", "build_app"),
+        ToolAgent("Research", "research"),
         ToolAgent(
             "Browser",
             "opera open_site chatgpt follow music player browse visit tabs web chat search",
         ),
         ToolAgent(
             "Information",
-            "status local_time local_date google_schedule weather api mcp",
+            "status local_time local_date google_schedule calendar_change weather api mcp",
         ),
         SynthesisAgent(),
     ]

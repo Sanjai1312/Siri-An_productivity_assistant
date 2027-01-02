@@ -1,5 +1,11 @@
 # Architecture
 
+[![Explore the animated multi-agent flowchart](docs/workflow-preview.svg)](https://siri-workflow.vercel.app/)
+
+[Open the live source map](https://siri-workflow.vercel.app/) · [Offline flowchart](docs/Siri-Workflow.html)
+
+## Core desktop architecture
+
 [![Siri architecture showing the task queue, agent, permission checks, model router, memory, tools and response signals](docs/architecture.png)](docs/architecture.png)
 
 [View full size](docs/architecture.png)

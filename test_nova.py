@@ -32,6 +32,46 @@ class Test(unittest.TestCase):
             "delete from agent_checks;delete from trials;delete from memory;delete from docs;delete from files;"
         )
 
+    def test_project_requests(self):
+        import app_builder
+
+        for text in ("Hey Siri, build the calculator with GUI", "create a timer app",
+                     "make a dashboard", "/build a tally counter"):
+            self.assertEqual(self.a.plan(text)[0][0], "build_app")
+        for text in ("create a calculator using Python", "show calculator code",
+                     "make a calculator diagram", "type build a calculator",
+                     "open calculator", "create a folder named app"):
+            self.assertIsNone(app_builder.request(text))
+        with patch("app_builder.build", return_value="Project ready") as build:
+            self.assertIn("Project ready", self.a.run("build a timer app"))
+            self.a.c["disabled"] = ["build_app"]
+            self.assertIsNone(self.a.run("build a timer app"))
+            self.a.c["disabled"] = []
+            with patch.object(self.a,"plan",return_value=[["build_app","unrequested"]]):
+                self.assertIsNone(self.a.run("hello"))
+            build.assert_called_once()
+
+    def test_project_repair(self):
+        import json
+        import app_builder
+
+        draft = dict(html='<button id="x">0</button>', css="button{color:red}",
+                     javascript="let x = 1;", tests=[["click","#x"],["expect","#x","1"]])
+        with (patch("app_builder.HOME", self.root),
+              patch("app_builder.edge"),
+              patch("app_builder.os.startfile"),
+              patch("app_builder.subprocess.Popen") as launch,
+              patch.object(self.a.brain, "ask", return_value=json.dumps(draft)) as model,
+              patch("app_builder.run_checked", side_effect=[ValueError("bad output"),None,None])):
+            result=self.a.run("build a counter app")
+            self.assertIn("attempt 2", result)
+            self.assertIn("bad output", model.call_args.args[1])
+            self.assertEqual(len(list((self.root/"Projects").glob("*.zip"))),1)
+            model.return_value = "incomplete"
+            self.assertIn("Nothing launched", self.a.run("build a counter app"))
+            self.assertEqual(len(list((self.root/"Projects").glob("*.zip"))),1)
+            launch.assert_not_called()
+
     def test_streamed_reply(self):
         import json
 
@@ -956,6 +996,117 @@ class Test(unittest.TestCase):
             google_link.disconnect()
             self.assertIsNone(google_link.token())
 
+    def test_calendar_commands(self):
+        import calendar_change as cal
+        from datetime import date, time, timedelta
+        tomorrow = date.today() + timedelta(days=1)
+        event = {"summary": "Study time", "id": "test", "etag": "v1",
+                 "organizer": {"self": True}, **cal.span(tomorrow, time(15), 30)}
+        with patch("google_link.token", return_value="test"), \
+                patch("calendar_change.day_items", return_value=[]) as items, \
+                patch("calendar_change.httpx.request") as send:
+            self.a.c["auto_approve"] = True
+            send.return_value.json.return_value = event
+            self.assertIn("Added", self.a.run("Hey Siri, add Study time tomorrow from 3 pm to 3:30 pm to Google Calendar"))
+            self.assertEqual(send.call_args.args[0], "POST")
+            self.assertEqual(send.call_args.kwargs["json"]["end"], event["end"])
+            items.return_value = [event]
+            self.a.run("Rename Study time tomorrow to Group study")
+            self.assertEqual(send.call_args.kwargs["json"], {"summary": "Group study"})
+            self.a.run("Move Study time tomorrow to 4 PM")
+            self.assertEqual(send.call_args.kwargs["json"], cal.span(tomorrow,time(16),30))
+            self.assertEqual(send.call_args.kwargs["headers"]["If-Match"], "v1")
+            self.assertFalse(self.a.previous)
+            self.assertFalse(self.a.last)
+            send.reset_mock()
+            items.return_value = [event, dict(event, id="second")]
+            self.assertIn("Which event",self.a.run("Delete Study time tomorrow from Google Calendar"))
+            items.return_value = [dict(event, attendees=[{}])]
+            self.assertIn("shared", self.a.run("Delete Study time tomorrow from Google Calendar"))
+            items.return_value = [event]
+            self.a.ask = Mock(return_value=False)
+            self.a.run("Delete Study time tomorrow at 3 PM from Google Calendar")
+            self.a.ask.assert_called_once()
+            send.assert_not_called()
+            self.a.ask.return_value = True
+            self.assertIn("Deleted",self.a.run("Delete Study time tomorrow at 3 PM from Google Calendar"))
+            self.assertEqual(send.call_args.args[0], "DELETE")
+            with self.assertRaises(PermissionError):
+                self.a.execute("calendar_change","delete","Study time tomorrow")
+
+    def test_calendar_boundaries(self):
+        import calendar_change as cal
+        for text in ("Type delete study time tomorrow", "Schedule for tomorrow",
+                     "Create a calendar app using Python", "Delete the file tomorrow"):
+            self.assertIsNone(cal.request(text), text)
+        with patch("google_link.token", return_value=None), patch("calendar_change.httpx.request") as send:
+            self.assertIn("Enable event editing", self.a.run("Schedule lunch tomorrow at noon"))
+            self.assertIn("start time", self.a.run("Add lunch tomorrow to my calendar"))
+            self.assertIn("AM or PM", self.a.run("Change lunch tomorrow to 5"))
+            send.assert_not_called()
+
+    def test_calendar_read_recovery(self):
+        import httpx
+        from integrations import APIError
+        from google.auth.exceptions import RefreshError
+
+        question = "Check my calendar, did I have exam this month?"
+        page = {"items": [{"summary": "Math exam", "start": {"date": "2027-01-06"}}]}
+        with (
+            patch("google_link.FILE") as file,
+            patch("google_link.token", return_value="token") as token,
+            patch("google_schedule.sleep"),
+            patch("google_schedule.get") as fetch,
+            patch.object(self.a.browser, "personal") as launch,
+        ):
+            file.exists.return_value = True
+            fetch.side_effect = [APIError(503), httpx.ReadTimeout("timeout"), page]
+            self.assertIn("Math exam", self.a.run(question))
+            self.assertEqual(fetch.call_count, 3)
+            fetch.side_effect = [APIError(401), page]
+            self.assertIn("Math exam", self.a.run(question))
+            token.assert_called_with(force_refresh=True)
+            fetch.side_effect = httpx.ConnectError("offline")
+            answer = self.a.run(question)
+            self.assertIn("internet connection", answer)
+            self.assertNotIn("Reconnect", answer)
+            self.assertIn("unverified", answer)
+            token.side_effect = RefreshError("invalid_grant")
+            self.assertIn("Reconnect", self.a.run(question))
+            launch.assert_not_called()
+
+    def test_monthly_calendar_search(self):
+        from datetime import date
+        import google_schedule as gs
+
+        self.assertEqual(gs.bounds("next month", date(2026,12,25)),
+                         (date(2027,1,1),date(2027,2,1)))
+        self.assertEqual(gs.bounds("last month",date(2028,3,2)),
+                         (date(2028,2,1),date(2028,3,1)))
+        self.assertEqual(gs.bounds("this week",date(2027,1,1)),
+                         (date(2026,12,28),date(2027,1,4)))
+        first, until = gs.bounds("this month",date.today())
+        event = {"start":{"date":first.isoformat()},"summary":"Physics practical"}
+        for text in ("Did I have exam this month?", "Check my calendar, did I have exam this month?",
+                     "Hey Siri, do I have any exams this month?"):
+            self.assertEqual(self.a.plan(text), [["google_schedule", "this month", "exam"]])
+        with patch.dict(os.environ,GOOGLE_CALENDAR_TOKEN="test"), patch("google_schedule.get") as fetch:
+            fetch.return_value={"items":[event,dict(event, summary="Reminder: Physics practical"),
+                dict(event,summary="Lunch"),dict(event,summary="Physics exam",status="cancelled")]}
+            answer=self.a.run("Did I have exam this month?")
+            self.assertIn("Possible matches",answer)
+            self.assertEqual(answer.count("Physics practical"),1)
+            self.assertNotIn("Lunch",answer)
+            params=fetch.call_args.args[1]
+            self.assertTrue(params["timeMin"].startswith(str(first)))
+            self.assertTrue(params["timeMax"].startswith(str(until)))
+            fetch.return_value={"items":[dict(event,summary="Math examination"),dict(event,summary="Lunch")]}
+            answer=self.a.run("What about next month?")
+            self.assertIn("Math examination",answer)
+            self.assertNotIn("Lunch",answer)
+            self.assertTrue(fetch.call_args.args[1]["timeMin"].startswith(str(until)))
+            self.assertNotIn("Math examination",str(self.a.context))
+
     def test_google_calendar(self):
         from datetime import date, timedelta
 
@@ -1178,6 +1329,66 @@ class Test(unittest.TestCase):
             self.a.brain, "ask", side_effect=["invalid", '{"steps":[["status"]]}']
         ):
             self.assertIn("CPU", self.a.run("How much memory is used?"))
+
+    def test_automatic_research(self):
+        import research
+        import json
+
+        for question in ("Who won the match yesterday?", "What's the price of gold?",
+                         "Latest AI updates", "Is GitHub down?", "What's happening with ISRO today?"):
+            self.assertEqual(self.a.plan(question), [["research", question, "current"]])
+        for text in ("What is gravity?", "What is electric current?", "Type latest news",
+                     "What time is it now?", "What day is today?", "Show me tomorrow's schedule",
+                     "What's my latest email?", "Open the latest report", "What is the value of pi?",
+                     "What is the weather today?", "What is my current CPU usage?"):
+            self.assertIsNone(research.request(text), text)
+        doc = {"url": "https://example.org/", "excerpt": "Lee is the current mayor.", "title": "Mayor"}
+        data = dict(provider="wiki", sources=[doc], fetched="2026-12-01", cached=False)
+        with patch.object(self.a, "mcp", return_value=json.dumps(data)) as call, \
+                patch.object(self.a.brain, "ask", return_value="Lee [1].") as ask:
+            question = "Who is the current mayor of Example City?"
+            self.assertIn("Lee [1]", self.a.run(question))
+            call.assert_called_once_with("research", "retrieve", {"query": question, "kind": "office"})
+            call.return_value = json.dumps(dict(data, cached=True))
+            ask.reset_mock()
+            self.assertIn("couldn't verify", self.a.run(question))
+            ask.assert_not_called()
+
+    def test_research(self):
+        import research
+        import rag_server
+
+        self.assertEqual(research.request("Hey Siri, latest news about ISRO?"),
+                         ["research", "ISRO", "news"])
+        self.assertEqual(research.request("/release ollama/ollama"),
+                         ["research", "ollama/ollama", "release"])
+        self.assertIsNone(research.request("what is the weather?"))
+        url = "https://en.wikipedia.org/wiki/Quantum_computing"
+        rows = [("Timeline", url + "_timeline", "Quantum computing timeline"),
+                ("Quantum computing", url, "Quantum computing uses qubits.")]
+        with patch.object(rag_server, "DB", self.root / "cache.sqlite"), \
+                patch.object(rag_server, "fetch", return_value=rows) as fetch:
+            raw = rag_server.retrieve("What is quantum computing?", "wiki")
+            fetch.assert_called_once_with("wiki", "quantum computing")
+            fetch.side_effect = ValueError
+            self.assertIn('"cached": true', rag_server.retrieve("What is quantum computing?", "wiki"))
+            with patch("rag_server.time.time", return_value=time.time() + 86401):
+                self.assertIn('"unavailable": true', rag_server.retrieve("What is quantum computing?", "wiki"))
+        with patch.object(self.a, "mcp", return_value=raw) as call, \
+                patch.object(self.a.brain, "ask", return_value="Uses qubits [1].") as ask:
+            result = self.a.run("/rag What is quantum computing?")
+            self.assertIn("Uses qubits [1].", result)
+            self.assertIn("[1] Quantum computing  " + url, result)
+            ask.return_value = "Unknown [9]"
+            self.assertIn("Retrieved excerpts", self.a.run("research quantum computing"))
+            self.a.c["disabled"].append("api")
+            call.reset_mock()
+            self.a.run("/rag public info")
+            call.assert_not_called()
+
+    def test_research_mcp(self):
+        self.assertIn("retrieve", self.a.run("/mcp research"))
+        self.assertIn("offline_fallback_hours", self.a.run("/mcp research research_status"))
 
     def test_mcp(self):
         self.assertIn("system_status", self.a.run("/mcp nova"), self.events)
@@ -1521,6 +1732,98 @@ class Test(unittest.TestCase):
             self.assertEqual(b.local(intelligent=True), ("url", "key"))
             self.assertFalse(b.use_backup)
             self.assertEqual(start.call_count, 2)
+
+    def test_coder_warmup(self):
+        from brain import CODER_SYSTEM
+
+        b = self.a.brain
+        self.a.c.update(provider="local", local_mode="16b", speed_mode=True)
+        self.a.context = [("private question", "private answer")]
+        b.url, b.key = "http://127.0.0.1:8888", "test"
+        with patch("brain.httpx.post") as post:
+            b._prime_coder()
+            payload = post.call_args.kwargs["json"]
+            self.assertNotIn("private", str(payload))
+            self.assertEqual(payload["messages"][0]["content"], CODER_SYSTEM)
+            self.assertEqual(payload["max_tokens"], 1)
+            self.assertTrue(payload["cache_prompt"])
+        with patch.object(b, "ask") as ask:
+            b.answer("Write a Python function to square a number.")
+            self.assertEqual(ask.call_args.args[0], CODER_SYSTEM)
+            self.assertIn("private answer", ask.call_args.args[1])
+
+    def test_qwen3_download_resume(self):
+        import hashlib
+        import httpx
+        import install_qwen3 as q
+
+        data = b"GGUFexample"
+        path = self.root / q.NAME
+        path.with_suffix(".gguf.part").write_bytes(data[:4] + bytes(len(data)-4))
+        path.with_suffix(".gguf.progress").write_text("0\n")
+        requests = []
+
+        def serve(request):
+            start, end = map(int, request.headers["Range"][6:].split("-"))
+            requests.append(start)
+            return httpx.Response(206, content=data[start:end+1], headers={
+                "Content-Range":f"bytes {start}-{end}/{len(data)}"})
+
+        with (
+            patch.multiple(q, SIZE=len(data), CHUNK=4, SHA=hashlib.sha256(data).hexdigest()),
+            patch("install_qwen3.httpx.Client", return_value=httpx.Client(transport=httpx.MockTransport(serve))),
+        ):
+            self.assertIn("33.3%", q.progress(path))
+            self.assertEqual(q.install(self.root), path)
+            self.assertEqual(sorted(requests), [4,8])
+            self.assertEqual(path.read_bytes(), data)
+            self.assertFalse(q.progress(path))
+            path.write_bytes(b"invalid")
+            with self.assertRaises(ValueError):
+                q.install(self.root)
+
+    def test_qwen3_pinned(self):
+        import time
+        b = self.a.brain
+        self.a.c.update(local_mode="qwen3", provider="auto")
+        self.a.deadline = time.monotonic()+60
+        b.mode = "qwen3"
+        self.assertEqual(b.window(),4096)
+        with (
+            patch.object(b, "_start",return_value=("http://localhost/v1","test")) as start,
+            patch("brain.model_chain.try_cloud",side_effect=AssertionError),
+            patch("brain.httpx.post") as post,
+        ):
+            post.return_value.json.return_value={"choices":[{"message":{"content":"ready"}}]}
+            self.assertEqual(b.ask("Answer","Hello"),"ready")
+            start.assert_called_once_with(False,coder="qwen3")
+            self.assertEqual(post.call_args.kwargs["json"]["model"],"qwen3-14b-abliterated-q8_0")
+
+    def test_coding_modes(self):
+        b = self.a.brain
+        self.a.c.update(local_mode="adaptive", local_14b="qwen", local_16b="deepseek",
+                        local_12b="nemo", local_7b="qwen7")
+        simple = ([], "Write a Python calculator", True)
+        hard = ([], "Solve LeetCode 42", True)
+        self.assertEqual(b.model_for(simple), "16b")
+        self.assertEqual(b.model_for(([], "Now add a GUI", True)), "16b")
+        self.assertEqual(b.model_for(hard), "14b")
+        self.assertEqual(b.model_for(([], "Debug my program", True)), "14b")
+        self.assertEqual(b.model_for(None, review=True), "14b")
+        self.assertEqual(b.model_for(([], "Compare carbon and silicon", False)), "12b")
+        self.assertEqual(b.model_for(([], "Hello", False)), "7b")
+        for mode in ("14b", "16b", "qwen3"):
+            self.a.c["local_mode"] = mode
+            self.assertEqual(b.model_for(simple), mode)
+            self.assertEqual(b.model_for(hard), mode)
+            self.assertEqual(b.model_for(None, review=True), mode)
+            with patch.object(b, "_start", side_effect=ValueError("missing")) as load:
+                with self.assertRaisesRegex(ValueError, "Could not load " + mode.upper()):
+                    b.local()
+                load.assert_called_once_with(False, coder=mode)
+        self.a.c["local_mode"] = "adaptive"
+        with patch.object(b, "_start", side_effect=[ValueError("missing"), ("url", "key")]):
+            self.assertEqual(b.local(coder="14b"), ("url", "key"))
 
     def test_leetcode_pinned(self):
         b = self.a.brain
@@ -2023,6 +2326,136 @@ class Test(unittest.TestCase):
             self.assertIn("syntactically", model.call_args.args[0])
             self.assertNotIn("privateexample", model.call_args.args[1])
         self.assertEqual(a.store.recent_issue("Coding", "answer"), "")
+
+    def test_image_request_boundaries(self):
+        from image_tools import Images
+
+        images = Images(self.a)
+        for prompt in (
+            "generate an image of a dog",
+            "Hey Siri, draw a dog",
+            "/image a dog",
+            "Create a picture of a dog",
+        ):
+            images.prepare(prompt)
+            self.assertEqual(images.request, ["generate_image", "a dog"])
+        for prompt in (
+            "create a calculator in python",
+            "type draw a cat",
+            "open pictures",
+        ):
+            images.prepare(prompt)
+            self.assertIsNone(images.request)
+        self.a.c["disabled"] = ["generate_image"]
+        with patch("image_tools.local_image") as generate:
+            self.assertIsNone(self.a.run("draw a bird"))
+            self.a.c["disabled"] = []
+            with patch.object(
+                self.a, "plan", return_value=[["generate_image", "a bird"]]
+            ):
+                self.assertIsNone(self.a.run("unrelated"))
+            generate.assert_not_called()
+
+    def test_attached_image(self):
+        from image_tools import clean_image, png
+        from PIL import Image
+
+        im = Image.new("RGB", (256, 256), "blue")
+        im.info["exif"] = b""
+        picture = png(im)
+        with self.assertRaises(ValueError):
+            clean_image(b"invalid")
+        with (
+            patch("perception.read", return_value="Test sign"),
+            patch.object(self.a.brain, "ask", return_value="Blue") as model,
+        ):
+            result = self.a.run("What color?", picture=picture, attached=True)
+            self.assertIn("Test sign", result)
+            self.assertTrue(model.call_args.kwargs["local_image"])
+            self.assertIsNone(self.a.images.source)
+            self.assertIsNone(self.a.chat_update)
+            self.assertFalse(self.a.context)
+            self.assertIn("Blue", self.a.run("what color is it", picture=picture))
+            self.assertIsNone(self.a.run("describe this image"))
+            self.assertEqual(model.call_count, 2)
+            self.a.c["vision"] = False
+            self.assertIn("Test sign", self.a.run("/analyze", picture=picture))
+            self.assertEqual(model.call_count, 2)
+
+    def test_local_image_profiles(self):
+        from image_tools import QUALITY_FILE, QUALITY_SIZE, generation_args, image_mode
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "runtime").mkdir()
+            (root / "runtime/sd-cli.exe").touch()
+            (root / "sd-turbo.gguf").touch()
+            args = root, "output.png", "prompt.txt", "vulkan0", 2
+            self.assertEqual(image_mode({}, root), "fast")
+            with self.assertRaises(ValueError):
+                generation_args(*args, mode="quality")
+            (root / QUALITY_FILE).touch()
+            self.assertEqual(image_mode({}, root), "quality")
+            self.assertEqual(image_mode({"image_quality": "fast"}, root), "fast")
+            with self.assertRaises(ValueError):
+                image_mode({"image_quality": "invalid"}, root)
+            fast = generation_args(*args)
+            quality = generation_args(*args, mode="quality")
+            self.assertEqual(fast[fast.index("--steps") + 1], "2")
+            self.assertEqual(quality[quality.index("--steps") + 1], "16")
+            self.assertIn(str(root / QUALITY_FILE), quality)
+            self.assertIn(str(QUALITY_SIZE), quality)
+            self.assertIn("karras", quality)
+            self.assertNotIn("karras", fast)
+            with self.assertRaises(ValueError):
+                generation_args(*args, mode="lightning")
+            (root / "lightning.gguf").touch()
+            self.assertEqual(image_mode({}, root), "lightning")
+            self.assertEqual(image_mode({"image_quality": "quality"}, root), "quality")
+            with self.assertRaisesRegex(ValueError, "decoder"):
+                generation_args(*args, mode="lightning")
+            (root / "fixedvae.safetensors").touch()
+            xl = generation_args(*args, mode="lightning")
+            self.assertEqual(xl[xl.index("--vae") + 1], str(root / "fixedvae.safetensors"))
+            self.assertEqual(xl[xl.index("--steps") + 1], "4")
+            self.assertEqual(xl[xl.index("--sampling-method") + 1], "euler")
+            self.assertEqual(len(xl[xl.index("--sigmas") + 1].split(",")), 5)
+            self.assertNotIn("-n", xl)
+
+    def test_generated_image(self):
+        from image_tools import QUALITY_SIZE, png
+        from PIL import Image
+
+        im = Image.new("RGB", (512, 512), "blue")
+        im.paste("red", (0, 0, 128, 128))
+        with patch("image_tools.local_image", return_value=png(im)) as create:
+            self.assertIn("512", self.a.run("draw a sunset"))
+            self.assertIsNotNone(self.a.images.output)
+            self.assertFalse(self.a.context)
+            create.return_value = png(im.resize((32, 32)))
+            self.assertIsNone(self.a.run("draw another sunset"))
+            self.assertIsNone(self.a.images.output)
+            self.assertEqual(create.call_count, 2)
+            self.a.c["image_quality"] = "quality"
+            create.return_value = png(im.resize((QUALITY_SIZE, QUALITY_SIZE)))
+            self.assertIn("DreamShaper 8", self.a.run("draw a forest"))
+            self.assertEqual(create.call_args.args[-1], "quality")
+            self.a.c["image_quality"] = "lightning"
+            create.return_value = png(im.resize((1024, 1024)))
+            self.assertIn("SDXL Lightning", self.a.run("draw a fox"))
+            self.assertEqual(create.call_args.args[-1], "lightning")
+
+    def test_paid_images_need_consent(self):
+        self.a.c.update(image_generation="openai", auto_approve=True)
+        self.a.ask = Mock(return_value=False)
+        with (
+            patch.dict(os.environ, OPENAI_API_KEY="example"),
+            patch("image_tools.httpx.post") as post,
+        ):
+            self.assertIsNone(self.a.run("draw a mountain"))
+            self.a.ask.assert_called_once()
+            post.assert_not_called()
+            self.assertEqual(self.events[-1][0], "CANCELLED")
 
     def test_timeout(self):
         self.a.c["timeout"] = 0.01

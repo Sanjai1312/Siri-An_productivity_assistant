@@ -1,4 +1,7 @@
 @ Interface
+workspace_ui|Planner and Studio|Displays workspace actions and routes selected commands to the assistant.
+reminder_banner|Floating reminders|Displays upcoming events in a separate Windows overlay.
+image_ui|Image controls|Accepts PNG and JPEG attachments, clipboard images and drops. Keeps previews temporary and offers full-size inspection and saving.
 main|Dashboard|Builds the PySide6 window and tray menu. Dashboard.submit queues one request at a time. A COM worker owns the agent, while the UI dispatches its signals, shows approvals and renders replies.
 chat_render|Message formatting|Turns reply headings, numbered steps and code fences into escaped Qt rich text. The dashboard uses the same renderer during streaming and when it restores a chat.
 chats|Chat history|Stores Windows DPAPI-protected chat titles and exchanges in SQLite. Restores a transcript and a separate, clearable model context for each conversation.
@@ -7,6 +10,9 @@ keypad|Wake shortcut|Installs a Windows keyboard hook for Shift + Numpad 2. Noti
 plugins_ui|Plugin settings|Connects the settings panel to Google sign-in and the configured server list. Saves changes through the shared settings layer.
 model_keys_ui|Credential editor|Collects provider keys in masked fields. Sends changes to model_chain without repopulating fields with saved secrets.
 @ Reasoning
+app_builder|App builder|Creates a project, runs checks and requests repairs before handing back the build.
+research|Research routing|Recognizes questions that need fresh sources and formats evidence from retrieval.
+image_tools|Image processing|Validates images, passes selected images to local OCR and vision, and runs one local generation, including SDXL Lightning, at a time after releasing the text model.
 supervisor|Task supervisor|Builds a queue of checked assignments and delegates work to specialist agents. Stops dependent steps on failed checks and reports progress to the dashboard.
 specialists|Specialist agents|Shares the model router across writing, coding and review. Checks Python syntax and supporting quotes, restricts each tool role and allows bounded corrections.
 agent|Agent and routing|Owns the tool registry. Routes direct commands and conversational questions, validates proposed plans and checks permissions before dispatch. Sends progress and results back to the dashboard.
@@ -24,6 +30,7 @@ tiny_asr|Multilingual ASR|Hosts TinyASR and TinyLID in WebAssembly via Wasmtime.
 local_speech|Speech synthesis|Synthesizes non-English replies with eSpeak NG. Resamples output to the Windows playback rate and checks for interruptions between blocks.
 voice_orb|Floating indicator|Draws the click-through overlay and animates levels and states supplied by the dashboard. The voice worker owns the microphone.
 @ Windows
+whatsapp_desktop|WhatsApp Desktop|Parses draft and send requests and checks the active conversation before entering text.
 desktop|Windows controls|Wraps Windows and UI Automation for app windows, screenshots, controls, media and power actions. Delegates visual observations to perception.
 installed_apps|App launcher|Matches requests to registered Windows apps and existing windows. Can focus an existing instance, ask the user to disambiguate or launch an installed app.
 browser_windows|Window selection|Enumerates visible windows, identifies apps and browser processes and stores pending choices for a follow-up before closing a selected window.
@@ -39,17 +46,33 @@ close_tabs|Tab closer|Collects matching tabs, retains a pending selection and cl
 websites|Site matching|Normalizes site names, domains and destinations. Helps distinguish an installed app from a web request and match related subdomains.
 composer|ChatGPT input|Finds and checks the ChatGPT composer in regular Opera GX when direct accessibility is insufficient. Verifies the draft after typing.
 @ Data and services
+productivity|Personal workspace|Coordinates tasks, notes, daily plans, file operations and connected services.
+work_files|Local documents|Indexes selected files, searches passages and exports workspace content.
+work_links|Service connectors|Authorizes connected accounts and dispatches mail, document, spreadsheet and task operations.
+mobile_agent|TwinDesk mobile|Discovers paired devices and requests approved phone operations over MCP.
+rag_server|Retrieval server|Fetches public evidence, ranks passages and exposes retrieval tools over MCP.
+free_search|Search providers|Tracks local usage limits and selects configured search services.
+calendar_change|Calendar edits|Parses event changes and resolves targets before writing to the primary calendar.
+calendar_reminders|Reminder scheduler|Polls upcoming events and suppresses duplicate alerts.
 library|Local file index|Extracts document text, updates a SQLite FTS5 index and ranks search results. Reads selected content for questions or opens a validated file.
 live_info|Time and weather|Parses direct date and weather requests. Turns forecast data into conditions, rain probabilities and explanations for a location and period.
 integrations|API and MCP client|Handles HTTP requests, service calls, system status and MCP sessions. Can launch the bundled server over stdio or contact a configured endpoint.
 server|MCP server|Exposes a read-only system_status tool through FastMCP. Checks local policy, records an audit entry and calls integrations.status.
 google_link|Google authorization|Handles desktop OAuth, protected credential storage, token refresh and disconnection. The plugin panel starts sign-in and the schedule reader requests tokens.
-google_schedule|Calendar lookup|Recognizes schedule requests and reads the primary Google calendar for a local day when connected. Formats events and handles unavailable access.
+google_schedule|Calendar lookup|Recognizes schedule requests and reads the primary Google calendar for a selected date range when connected. Formats events and handles unavailable access.
 @ Installation
+install_memory|Semantic recall setup|Downloads and checks the CPU encoder and tokenizer used for document search.
+install_qwen3|Qwen3 setup|Installs the optional Qwen3 model for local inference.
 install_tinyasr|Language pack installer|Downloads pinned WebAssembly, language detection and speech model assets. Checks upstream Git blob identifiers before committing files.
 installer/build|Installer builder|Verifies embedded Python, collects app sources and manifests into a payload, generates an icon and invokes the Windows C# compiler for Siri Setup.
 installer/provision|Runtime provisioning|Runs under private Python from the C# installer. Verifies downloads, extracts dependencies, applies selected models and swaps a staged build into place.
 @ Checks
+check_coders|Coding benchmark|Measures local coding model performance.
+test_mobile|Mobile tests|Checks phone commands with simulated device responses.
+test_productivity|Workspace tests|Checks planner, files and connected service behavior.
+test_whatsapp|WhatsApp tests|Checks desktop messaging and contact matching without delivering messages.
+test_reminders|Reminder tests|Verifies reminder timing and duplicate prevention.
+test_free_search|Search tests|Checks provider selection, quotas and fallback.
 test_nova|Regression suite|Exercises routing, model selection, safety checks, memory, input, integrations and recovery. Uses a temporary profile and substitutes for many external operations.
 check_brain|Local planner test|Requests structured plans for status, window enumeration and launching Calculator. Checks the status tool result.
 check_desktop|Desktop voice test|Transcribes synthetic Calculator speech, runs the command through the agent and checks visible controls.

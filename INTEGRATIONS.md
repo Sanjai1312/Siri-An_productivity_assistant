@@ -8,17 +8,23 @@ Use Settings, save and restart. Keep provider keys in environment variables or %
 | local | CPU Qwen for text and SmolVLM for images. No key. The runtime switches models on demand. |
 | ollama | Running local Ollama with an installed model. Default qwen2.5:3b via loopback port 11434. |
 | openai | OPENAI_API_KEY and access to the selected chat model. Default gpt-4o-mini. |
-| claude | ANTHROPIC_API_KEY and an explicit accessible Claude model ID. |
+| claude | ANTHROPIC_API_KEY and a model ID available to your Anthropic account. |
 | compatible | Set compatible_url to the provider's HTTPS API base including /v1, set model, and use NOVA_API_KEY if required. |
 | vision | Enabled locally by default. For a hosted provider, choose an image-capable model. Set vision to false to use Windows OCR alone. Try /screen Calculator "Describe this window". Visual questions use only the named window rectangle or active NOVA browser viewport. A separate screenshot command includes all monitors. Close private windows first. /visual_click Calculator Seven requires an exact unique OCR match and approval. Prefer /desktop Calculator click Seven. |
 | speech | local by default. Use base.en for English or tiny for multilingual recognition. Set whisper to an available faster-whisper model size or directory. Non-bundled models may download on first use. Set language to an empty string for automatic detection. Device cuda needs matching CTranslate2 GPU libraries. speech set to openai uploads recorded requests using OPENAI_API_KEY. |
 | voice output | Windows SAPI default voice. Rate from -10 to 10, volume from 0 to 100. The wake phrase must use words in the English Vosk vocabulary. |
 
+## Image generation
+
+The local generator uses [SDXL Lightning](https://huggingface.co/ByteDance/SDXL-Lightning) with the [four-step Q5_0 checkpoint](https://huggingface.co/mzwing/SDXL-Lightning-GGUF). It also supports [DreamShaper 8](https://huggingface.co/Lykon/DreamShaper) for detailed images and [SD-Turbo](https://huggingface.co/stabilityai/sd-turbo), a [quantized checkpoint](https://huggingface.co/Green-Sky/SD-Turbo-GGUF) and the Windows Vulkan build of [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp). Review the model card and license before deployment. Weights and executables are separate downloads.
+
+Run `.\image_setup.ps1` from the application folder to install DreamShaper 8. Use `-Model lightning` for SDXL Lightning and its [FP16-compatible decoder](https://huggingface.co/madebyollin/sdxl-vae-fp16-fix). Existing Lightning installations need to rerun this setup with the same destination. Use `-Model fast` for SD-Turbo alone or `-Model both` for DreamShaper and SD-Turbo. It verifies the runtime archive and model against pinned SHA-256 digests. To use another drive, pass `-Destination D:\NOVA\Models\SiriImage` and set image_model_dir in Settings to that directory. Restart Siri. The image_backend options are vulkan0, vulkan1 and cpu. Choose the GPU index shown by the runtime's --list-devices command. Set `image_quality` to `lightning` to select SDXL Lightning exclusively. Other options are `quality`, `fast` and `auto`. Auto chooses the first installed model in order of SDXL Lightning, DreamShaper 8 and SD-Turbo. The `image_steps` setting applies only to SD-Turbo and accepts 1 through 4. See the user guide for the optional hosted provider.
+
 ## Read APIs
 
 - Weather queries use Open-Meteo geocoding and current conditions without a key. Specify the city or set city.
 - /api github "desktop assistant" queries public repository search.
-- /api news "technology" and /api search "query" require a Brave Search subscription key in BRAVE_SEARCH_KEY.
+- /api news "technology" uses Google News and /api search "query" uses the free search chain below.
 - /api calendar and /api mail require a valid delegated Microsoft Graph bearer token in GRAPH_TOKEN with calendar or mail read permission for the signed-in user. Supply and renew the token yourself. The adapter retrieves subject and date fields. No OAuth flow or sending is provided.
 - Add an entry under apis in Settings for your trusted JSON GET service. Example shape follows. The URL is illustrative. Omit env for public APIs.
 
@@ -47,7 +53,7 @@ Say **check tomorrow’s schedule in Google Calendar** or **what’s on my calen
 
 For summaries, set GOOGLE_CALENDAR_TOKEN in the local environment to a valid Google OAuth access token with calendar.events.readonly access and restart Siri. Use a read-only token. It expires and must be renewed externally. Siri reads the primary calendar using laptop-local day boundaries and displays event times and titles. The existing Microsoft Graph calendar command is separate.
 
-Use Plugins > Connect Google to select a Google OAuth Desktop app client JSON and approve read-only calendar events. Siri stores the resulting authorization with Windows DPAPI and refreshes access locally. Disconnect removes this local authorization. To fully revoke it, use https://myaccount.google.com/connections and remove any separately configured environment access. A saved Google sign-in takes precedence over the environment variable.
+Use Plugins > Connect Google to select a Google OAuth Desktop app client JSON and approve event access on calendars you own. Siri uses only the primary calendar. Existing read-only connections keep working for summaries. Choose **Enable event editing** to upgrade. Siri stores the resulting authorization with Windows DPAPI and refreshes access locally. Disconnect removes this local authorization. To fully revoke it, use https://myaccount.google.com/connections and remove any separately configured environment access. A saved Google sign-in takes precedence over the environment variable.
 
 ## Automatic model fallback
 
@@ -64,3 +70,27 @@ Select **Settings → Local speech recognition** (the menu below the microphone)
 To install all language packs on a fresh machine use setup.ps1 -TinyASR. To install them separately, run the venv Python with install_tinyasr.py and an optional destination folder, then set tinyasr_dir to that folder in Advanced settings. The default folder is %LOCALAPPDATA%\NOVA\tinyasr. The pinned [TinyASR runtime, TinyLID and models](https://github.com/dkaraush/tinyasr/tree/c2e03f26442ab2e4b9e14c3919a85eede2f86d84) are verified against the upstream Git blob IDs. Only one recognition pack is loaded at a time. Local multilingual Whisper tiny handles missing packs or an empty decode. preferred_languages biases language detection toward English, Tamil and Hindi. Pin a language for ambiguous short phrases or closely related languages like Hindi and Urdu.
 
 English speech uses Windows SAPI. Other languages use eSpeak NG where supported and can sound synthetic. Text remains available when a voice is missing. Run check_tinyasr.py to test English recognition, fallback and Tamil/Hindi synthesis without playing audio. The optional test directory accepts 16 kHz mono signed 16-bit little-endian recordings named ta0.pcm, hi0.pcm and so on.
+
+## Public research in Siri
+
+Siri automatically checks public sources for questions such as “Who is the current prime minister of India?” and “What's happening with ISRO today?”. It uses English phrasing to recognize changing facts. Time, weather and calendar requests keep their dedicated tools. The automatic route sends the question to the selected search provider without chat history. Keep private details out of public questions.
+
+Open **Plugins → Free search · Tavily and Exa**. Add either or both keys from [Tavily](https://app.tavily.com/) and [Exa](https://dashboard.exa.ai/). Use only free accounts without a payment method, paid credits, pay-as-you-go or auto-recharge. Confirm and save. The next lookup uses the new keys. Windows protects the keys for your user account. To disconnect, select the remove checkbox and save.
+
+Siri tries Tavily Basic, then Exa Auto, then Google News India for current events or Wikipedia for other questions. An unavailable provider, exhausted quota or empty result moves the query to the next source. The same public question may reach multiple providers. Explicit news and GitHub release commands bypass both keys.
+
+The local counters allow 1,000 Tavily attempts and 1,400 Exa attempts per UTC calendar month. Each search reserves a slot before dispatch, even if it times out. Quota refusals pause that provider for the month. Tavily's plan usage is checked before searches. The counters cannot verify Exa billing settings or account for other clients. Keep billing disabled at the providers. See [Tavily credits](https://docs.tavily.com/documentation/api-credits) and [Exa billing](https://exa.ai/docs/admin/billing).
+
+Sources can lag events and do not supply guaranteed real-time market quotes or sports scores. For automatic questions Siri declines to present an offline copy as current. The corresponding MCP kinds are `current` and `office`.
+
+Ask “Hey Siri, look up quantum computing” or type `/rag What is quantum computing?`. Siri starts the local **research** MCP server on demand over standard input and output. No listening port or separate background service is required.
+
+* Check configured providers and local counters with `/mcp research research_status`. Search results identify the responding source.
+* “Latest news about ISRO” or `/news ISRO` returns Google News India headlines from the past seven days with publication dates and links. These are headlines only.
+* `/release ollama/ollama` checks the latest published release for a public GitHub repository.
+
+Siri sends the search phrase to the selected source. Use public information only. SQLite FTS5 ranks passages with BM25 and returns up to four distinct HTTPS sources. For general lookups the configured language model receives the question and passages, which can leave the device in cloud mode. Siri shows excerpts if the generated answer lacks usable citations. Check the linked sources for important details.
+
+The service tries a live lookup first. If the provider fails, it can return a dated offline copy for the same query and provider. The cache at `%LOCALAPPDATA%\NOVA\research.sqlite3` holds up to 100 results. Entries older than 24 hours expire on the next lookup. Chat history is separate.
+
+In **Plugins → MCP**, choose **research** and list tools. Run `retrieve` with `{"query":"ISRO","kind":"news"}`. Supported kinds are `web`, `wiki`, `news` and `release`. To use this server from another local MCP client, set its command to the Siri environment's Python executable and pass the absolute path of `rag_server.py` as its sole argument.

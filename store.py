@@ -18,6 +18,7 @@ def settings():
     c = json.loads((BASE / "settings.json").read_text("utf8"))
     if (HOME / "settings.json").exists():
         c.update(json.loads((HOME / "settings.json").read_text("utf8")))
+    c["servers"].setdefault("research", {"builtin": "research"})
     return c
 
 

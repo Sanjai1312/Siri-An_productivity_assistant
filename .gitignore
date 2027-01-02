@@ -22,5 +22,5 @@ before-*-backup.zip
 client_secret*.json
 credentials.json
 token.json
-/Claude outputs/
+/UI previews/
 /siri-chat-preview.png
